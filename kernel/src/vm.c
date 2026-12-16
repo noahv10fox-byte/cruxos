@@ -13,9 +13,9 @@ static uint64_t *cr3_virt = 0;
 static uint64_t ntables = 0;
 static uint64_t npages = 0;
 
-int pf_test_mode = 0;
-int pf_test_recovered = 0;
-int pf_test_skip = 3;
+volatile int pf_test_mode = 0;
+volatile int pf_test_recovered = 0;
+volatile int pf_test_skip = 3;
 
 static uint64_t phys_of(void *p) { return (uint64_t)p - hhdm; }
 static void *virt_of(uint64_t p) { return (void *)(hhdm + p); }
@@ -85,6 +85,12 @@ uint64_t vm_init(void) {
     lo = (uint32_t)(efer & 0xFFFFFFFF);
     hi = (uint32_t)(efer >> 32);
     __asm__ volatile ("wrmsr" : : "a"(lo), "d"(hi), "c"(0xC0000080));
+
+    /* enable write protection for supervisor (so read-only pages fault) */
+    uint64_t cr0;
+    __asm__ volatile ("mov %%cr0, %0" : "=r"(cr0));
+    cr0 |= (1ULL << 16);
+    __asm__ volatile ("mov %0, %%cr0" : : "r"(cr0) : "memory");
 
     uint64_t cr3;
     __asm__ volatile ("mov %%cr3, %0" : "=r"(cr3));
