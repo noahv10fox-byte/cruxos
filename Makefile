@@ -23,7 +23,7 @@ LIMINE_DIR := limine-binary
 
 all: $(IMAGE)
 
-$(KERNEL): $(OBJS)
+$(KERNEL): $(OBJS) kernel/include/font8x8.h
 	mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
@@ -39,6 +39,9 @@ $(LIMINE_DIR): $(LIMINE_TARBALL)
 	mkdir -p $(LIMINE_DIR)
 	tar -xzf $(LIMINE_TARBALL)
 	cd $(LIMINE_DIR) && $(HOST_CC) -g -O2 -pipe -std=c99 -D_FILE_OFFSET_BITS=64 limine.c -o limine
+
+kernel/include/font8x8.h:
+	curl -fL -o $@ https://raw.githubusercontent.com/dhepper/font8x8/master/font8x8_basic.h
 
 $(IMAGE): $(KERNEL) $(LIMINE_DIR)
 	rm -rf iso_root
