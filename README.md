@@ -2,7 +2,7 @@
 
 CruxOS is a freestanding x86_64 operating system kernel written in C, booted with the
 Limine bootloader and run under QEMU. This repository holds up to Phase 1: a text-mode
-shell with a real keyboard.
+shell with a real keyboard and a visible screen.
 
 ## Phase plan (one line per phase)
 
@@ -63,4 +63,4 @@ docs/        design notes
 ## Color palette
 
 Background blue (surface), light grey text, light cyan prompt, light green ok,
-light red error, light blue info. One monospaced font (VGA hardware font).
+light red error, light blue info. One monospaced font (8x16 bitmap, VGA ROM style).
