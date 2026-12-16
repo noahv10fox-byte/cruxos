@@ -81,7 +81,7 @@ static void cmd_help(void) {
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.3.0\n");
+    outs("CruxOS v0.4.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
     outs("Phase 1: screen and keyboard.\n");
 }
@@ -154,7 +154,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.3.0\n");
+    serial_puts("CruxOS v0.4.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -167,7 +167,7 @@ void kmain(void) {
     vga_init(&fbinfo);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.3.0\n");
+    vga_puts("CruxOS v0.4.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();

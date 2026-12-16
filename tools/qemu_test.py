@@ -128,6 +128,7 @@ screen_msg = ""
 try:
     with open("/tmp/cruxos-screen.ppm", "rb") as f:
         header = f.readline()
+        # skip comments
         while True:
             line = f.readline()
             if not line.startswith(b"#"):
@@ -137,6 +138,7 @@ try:
         w, h = int(w), int(h)
         maxv = f.readline()
         data = f.read()
+    # tolerance color match
     def close(px, target, tol=40):
         return all(abs(px[i]-target[i]) <= tol for i in range(3))
     def any_close(px, targets, tol=40):
@@ -170,7 +172,7 @@ except Exception as e:
     screen_msg = "screen capture failed: %s" % e
     print("SCREEN ERROR:", e)
 
-checks = [("crux>", "prompt"), ("Commands:", "help header"), ("CruxOS v0.3.0", "about version"), ("hello", "echo output")]
+checks = [("crux>", "prompt"), ("Commands:", "help header"), ("CruxOS v0.4.0", "about version"), ("hello", "echo output")]
 ok = True
 for needle, label in checks:
     if needle not in out:

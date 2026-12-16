@@ -4,6 +4,8 @@ CruxOS is a freestanding x86_64 operating system kernel written in C, booted wit
 Limine bootloader and run under QEMU. This repository holds up to Phase 1: a text-mode
 shell with a real keyboard and a visible screen.
 
+Current release: v0.4.0.
+
 ## Phase plan (one line per phase)
 
 - Phase 0: Bootable kernel that prints "CruxOS" and loops.

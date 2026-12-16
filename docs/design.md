@@ -18,6 +18,6 @@
 
 ## Future
 
-- Timer (PIT) for timed cursor and scheduling.
+- Timer (PIT) for scheduling (cursor blinks via vga_tick).
 - Memory management and paging (Phase 2).
 - Telemetry hooks for Luz (defense) and Sombra (attack) profiles.

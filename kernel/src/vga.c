@@ -40,7 +40,8 @@ static void draw_cell(int row, int col) {
         unsigned char bits = font8x8_basic[gi][yy / 2];
         for (int xx = 0; xx < 8; xx++) {
             uint32_t color;
-            if (is_cursor && cursor_visible) {
+            int cursor_bar = is_cursor && cursor_visible && (yy >= 13) && (xx < 2);
+            if (cursor_bar) {
                 color = fg;
             } else {
                 color = (bits & (1 << (7 - xx))) ? fg : bg;
@@ -137,11 +138,9 @@ static void scroll(void) {
 
 void vga_putc(char c) {
     if (!back) return;
-    if (cursor_row >= 0 && cursor_row < rows && cursor_col >= 0 && cursor_col < cols) {
-        int saved = cursor_visible; cursor_visible = 0;
-        draw_cell(cursor_row, cursor_col);
-        cursor_visible = saved;
-    }
+    int orow = cursor_row;
+    int ocol = cursor_col;
+
     if (c == '\n') {
         cursor_col = 0;
         cursor_row++;
@@ -168,8 +167,26 @@ void vga_putc(char c) {
             if (cursor_row >= rows) scroll();
         }
     }
+
     if (cursor_row >= rows) cursor_row = rows - 1;
     if (cursor_col >= cols) cursor_col = cols - 1;
+
+    /* Redraw the cell we left so its glyph (or blank) shows without cursor. */
+    if (!(orow == cursor_row && ocol == cursor_col) &&
+        orow >= 0 && orow < rows && ocol >= 0 && ocol < cols) {
+        int saved = cursor_visible;
+        cursor_visible = 0;
+        draw_cell(orow, ocol);
+        cursor_visible = saved;
+    }
+
+    /* Cursor cell inherits current attr. */
+    if (cursor_row >= 0 && cursor_row < rows && cursor_col >= 0 && cursor_col < cols) {
+        grid_attr[cursor_row][cursor_col] = attr;
+        if (grid_char[cursor_row][cursor_col] == '\0')
+            grid_char[cursor_row][cursor_col] = ' ';
+    }
+
     draw_cell(cursor_row, cursor_col);
     flush();
 }
