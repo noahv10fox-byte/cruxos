@@ -30,7 +30,11 @@ SECTIONS
     .got : { *(.got) } :data
     .got.plt : { *(.got.plt) } :data
     .data : { *(.data .data.*) } :data
-    .bss : { *(.bss .bss.*) *(COMMON) } :data
+    .bss : {
+        *(COMMON)
+        *(.bss .bss.*)
+        __kernel_end = .;
+    } :data
 
     /DISCARD/ : {
         *(.eh_frame*)
