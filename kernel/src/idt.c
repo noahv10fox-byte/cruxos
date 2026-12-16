@@ -23,11 +23,12 @@ static void set_gate(int vec, void *handler, uint8_t type) {
     idt[vec].zero = 0;
 }
 
-struct regs {
-    uint64_t r15,r14,r13,r12,r11,r10,r9,r8;
-    uint64_t rbp,rdi,rsi,rdx,rcx,rbx,rax;
-    uint64_t vec, err;
-    uint64_t rip,cs,rflags,rsp,ss;
+struct interrupt_frame {
+    uint64_t rip;
+    uint64_t cs;
+    uint64_t rflags;
+    uint64_t rsp;
+    uint64_t ss;
 };
 
 static void serial_hex64(uint64_t v) {
@@ -39,48 +40,27 @@ static void serial_hex64(uint64_t v) {
 
 static void halt_forever(void) { for (;;) __asm__ volatile ("cli; hlt"); }
 
-/* common entry: expects stack has err, vec pushed by stub */
-void isr_common(void);
-__attribute__((naked)) void isr_common(void) {
-    __asm__ volatile (
-        "pushq %rax\n pushq %rbx\n pushq %rcx\n pushq %rdx\n"
-        "pushq %rsi\n pushq %rdi\n pushq %rbp\n"
-        "pushq %r8\n pushq %r9\n pushq %r10\n pushq %r11\n"
-        "pushq %r12\n pushq %r13\n pushq %r14\n pushq %r15\n"
-        "movq %rsp, %rdi\n"
-        "call isr_dispatch\n"
-        "popq %r15\n popq %r14\n popq %r13\n popq %r12\n"
-        "popq %r11\n popq %r10\n popq %r9\n popq %r8\n"
-        "popq %rbp\n popq %rdi\n popq %rsi\n popq %rdx\n"
-        "popq %rcx\n popq %rbx\n popq %rax\n"
-        "addq $16, %rsp\n"   /* pop vec, err */
-        "iretq\n"
-    );
-}
-
-void isr_dispatch(struct regs *r);
-
-void isr_dispatch(struct regs *r) {
-    if (r->vec < 32) {
-        if (r->vec == 14) {
+static void common_handler(int vec, uint64_t err) {
+    if (vec < 32) {
+        if (vec == 14) {
             uint64_t cr2; __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
             serial_puts("PAGE FAULT: cr2="); serial_hex64(cr2);
-            serial_puts(" err="); serial_hex64(r->err); serial_puts("\n");
+            serial_puts(" err="); serial_hex64(err); serial_puts("\n");
             vga_set_attr(12, 1); vga_puts("PAGE FAULT\n");
             halt_forever();
         }
-        if (r->vec == 8) {
+        if (vec == 8) {
             serial_puts("DOUBLE FAULT\n");
             vga_set_attr(12, 1); vga_puts("DOUBLE FAULT\n");
             halt_forever();
         }
-        serial_puts("EXCEPTION vec="); serial_hex64(r->vec);
-        serial_puts(" err="); serial_hex64(r->err); serial_puts("\n");
+        serial_puts("EXCEPTION vec="); serial_hex64((uint64_t)vec);
+        serial_puts(" err="); serial_hex64(err); serial_puts("\n");
         vga_set_attr(12, 1); vga_puts("EXCEPTION\n");
         halt_forever();
     }
     /* IRQs */
-    uint8_t irq = (uint8_t)(r->vec - 32);
+    uint8_t irq = (uint8_t)(vec - 32);
     if (irq == 0) {
         pit_on_tick(); /* increments ticks and sends EOI */
         return;
@@ -89,11 +69,10 @@ void isr_dispatch(struct regs *r) {
     pic_eoi(irq);
 }
 
-/* stubs */
 #define ISR_NOERR(n) \
-__attribute__((naked)) void isr_##n(void) { __asm__ volatile ("pushq $0\n pushq $" #n "\n jmp isr_common\n"); }
+__attribute__((interrupt)) void isr_##n(struct interrupt_frame *frame) { (void)frame; common_handler(n, 0); }
 #define ISR_ERR(n) \
-__attribute__((naked)) void isr_##n(void) { __asm__ volatile ("pushq $" #n "\n jmp isr_common\n"); }
+__attribute__((interrupt)) void isr_##n(struct interrupt_frame *frame, uint64_t error_code) { (void)frame; common_handler(n, error_code); }
 
 /* exceptions: 8,10,11,12,13,14,17,21,29,30 have error codes */
 ISR_NOERR(0) ISR_NOERR(1) ISR_NOERR(2) ISR_NOERR(3) ISR_NOERR(4) ISR_NOERR(5) ISR_NOERR(6) ISR_NOERR(7)
@@ -107,8 +86,7 @@ ISR_NOERR(32) ISR_NOERR(33) ISR_NOERR(34) ISR_NOERR(35) ISR_NOERR(36) ISR_NOERR(
 ISR_NOERR(40) ISR_NOERR(41) ISR_NOERR(42) ISR_NOERR(43) ISR_NOERR(44) ISR_NOERR(45) ISR_NOERR(46) ISR_NOERR(47)
 
 void idt_init(void) {
-    /* define handlers array */
-    void (*hs[48])(void) = {
+    void *hs[48] = {
         isr_0,isr_1,isr_2,isr_3,isr_4,isr_5,isr_6,isr_7,
         isr_8,isr_9,isr_10,isr_11,isr_12,isr_13,isr_14,isr_15,
         isr_16,isr_17,isr_18,isr_19,isr_20,isr_21,isr_22,isr_23,
@@ -117,7 +95,6 @@ void idt_init(void) {
         isr_40,isr_41,isr_42,isr_43,isr_44,isr_45,isr_46,isr_47,
     };
     for (int i = 0; i < 48; i++) set_gate(i, hs[i], 0x8E);
-    /* remaining vectors: point to a default handler (isr_0 reused) */
     for (int i = 48; i < 256; i++) set_gate(i, isr_0, 0x8E);
 
     idtr.limit = sizeof(idt) - 1;
