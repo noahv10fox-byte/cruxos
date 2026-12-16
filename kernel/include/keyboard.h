@@ -11,5 +11,5 @@
 #define KEY_ENTER 0x0D
 void keyboard_init(void);
 int keyboard_has_char(void);
-char keyboard_getc(void);
+int keyboard_getc(void);
 #endif

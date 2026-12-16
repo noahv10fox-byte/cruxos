@@ -18,21 +18,21 @@ static void idt_set(int n, void (*h)(void), uint8_t flags) {
 }
 static void idt_load(void) { idtp.limit = sizeof(idt)-1; idtp.base = (uint64_t)idt; __asm__ volatile ("lidt %0" : : "m"(idtp)); }
 #define BUF 256
-static volatile char kbuf[BUF];
+static volatile unsigned char kbuf[BUF];
 static volatile int khead = 0, ktail = 0;
-static void push(char c) { int n = (khead+1)%BUF; if (n != ktail) { kbuf[khead]=c; khead=n; } }
+static void push(int c) { int n = (khead+1)%BUF; if (n != ktail) { kbuf[khead]=(unsigned char)c; khead=n; } }
 int keyboard_has_char(void) { return khead != ktail; }
-char keyboard_getc(void) { if (khead==ktail) return 0; char c=kbuf[ktail]; ktail=(ktail+1)%BUF; return c; }
+int keyboard_getc(void) { if (khead==ktail) return 0; int c=kbuf[ktail]; ktail=(ktail+1)%BUF; return c; }
 static const char unshifted[128] = {
  0, 0x1B,'1','2','3','4','5','6','7','8','9','0','-','=','\b','\t',
  'q','w','e','r','t','y','u','i','o','p','[',']','\n',0,
- 'a','s','d','f','g','h','j','k','l',';',39,'`',0,'\\',
+ 'a','s','d','f','g','h','j','k','l',';','\'',96,0,'\\',
  'z','x','c','v','b','n','m',',','.','/',0,0,0,' ',0,
 };
 static const char shifted[128] = {
  0, 0x1B,'!','@','#','$','%','^','&','*','(',')','_','+','\b','\t',
  'Q','W','E','R','T','Y','U','I','O','P','{','}','\n',0,
- 'A','S','D','F','G','H','J','K','L',':',34,'~',0,'|',
+ 'A','S','D','F','G','H','J','K','L',':','"',126,0,'|',
  'Z','X','C','V','B','N','M','<','>','?',0,0,0,' ',0,
 };
 static int left_shift=0, right_shift=0, extended=0;
@@ -45,7 +45,7 @@ void keyboard_irq_handler(struct { uint64_t rip,cs,rflags,rsp,ss; } *frame) {
     if (extended) {
         extended = 0;
         if (!release) {
-            char c = 0;
+            int c = 0;
             switch (sc) {
                 case 0x48: c = KEY_UP; break;
                 case 0x50: c = KEY_DOWN; break;
@@ -62,7 +62,7 @@ void keyboard_irq_handler(struct { uint64_t rip,cs,rflags,rsp,ss; } *frame) {
     if (sc == 0x36) { right_shift = !release; outb(PIC1,0x20); return; }
     if (!release) {
         int sh = left_shift || right_shift;
-        char c = sh ? shifted[sc] : unshifted[sc];
+        int c = sh ? shifted[sc] : unshifted[sc];
         if (c) push(c);
     }
     outb(PIC1,0x20);

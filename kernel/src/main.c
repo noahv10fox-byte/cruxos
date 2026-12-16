@@ -1,7 +1,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <string.h>
 #include "vga.h"
 #include "serial.h"
 #include "keyboard.h"
@@ -62,7 +61,7 @@ void kmain(void) {
     prompt();
     for (;;) {
         if (!keyboard_has_char()) { __asm__ volatile ("hlt"); continue; }
-        char c = keyboard_getc();
+        int c = keyboard_getc();
         if (c == KEY_ENTER) { process_line(); linelen = 0; continue; }
         if (c == KEY_BACKSPACE) {
             if (linelen > 0) { linelen--; line[linelen] = '\0'; vga_backspace(); serial_puts("\b \b"); }
@@ -98,7 +97,7 @@ void kmain(void) {
             continue;
         }
         if (c >= 32 && c < 127 && linelen < LINE - 1) {
-            line[linelen++] = c; line[linelen] = '\0'; outc(c);
+            line[linelen++] = (char)c; line[linelen] = '\0'; outc((char)c);
         }
     }
 }
