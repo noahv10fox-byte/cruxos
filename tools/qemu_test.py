@@ -2,8 +2,7 @@ import json, os, socket, subprocess, sys, time
 
 iso = sys.argv[1] if len(sys.argv) > 1 else "cruxos.iso"
 qmp_path = "/tmp/cruxos-qmp.sock"
-serial_path = "/tmp/cruxos-serial.log"
-for p in (qmp_path, serial_path):
+for p in (qmp_path,):
     try:
         os.remove(p)
     except FileNotFoundError:
@@ -11,9 +10,9 @@ for p in (qmp_path, serial_path):
 
 proc = subprocess.Popen(
     ["qemu-system-x86_64", "-M", "q35", "-cdrom", iso, "-m", "256M",
-     "-display", "none", "-serial", "file:" + serial_path,
+     "-display", "none", "-serial", "stdio",
      "-qmp", "unix:" + qmp_path + ",server,nowait", "-no-reboot"],
-    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
 for _ in range(100):
     if os.path.exists(qmp_path):
@@ -64,14 +63,14 @@ time.sleep(1)
 type_line("echo hello")
 time.sleep(1)
 
-proc.terminate()
+monitor("quit")
+time.sleep(2)
 try:
     proc.wait(timeout=5)
 except subprocess.TimeoutExpired:
     proc.kill()
 
-with open(serial_path) as f:
-    out = f.read()
+out = proc.stdout.read().decode(errors="replace")
 
 print("=== SERIAL OUTPUT ===")
 print(out)
@@ -84,10 +83,7 @@ for needle, label in checks:
         print("FAIL: missing", label, repr(needle))
         ok = False
 if not ok:
-    try:
-        err = proc.stderr.read().decode(errors="replace")
-        print("QEMU STDERR:\n", err)
-    except Exception:
-        pass
+    err = proc.stderr.read().decode(errors="replace")
+    print("QEMU STDERR:\n", err)
     sys.exit(1)
 print("PASS")
