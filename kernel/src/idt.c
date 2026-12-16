@@ -49,8 +49,6 @@ static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame)
                 pf_test_recovered = 1;
                 serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
                 serial_puts(" err="); serial_hex64(err); serial_puts("\n");
-                vga_set_attr(12, 1); vga_puts("PAGE FAULT (controlled)\n");
-                vga_set_attr(7, 1);
                 if (frame) frame->rip += (uint64_t)pf_test_skip;
                 return;
             }
