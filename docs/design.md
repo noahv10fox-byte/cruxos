@@ -1,4 +1,4 @@
-# CruxOS design (Phase 3)
+# CruxOS design (Phase 3b)
 
 - Architecture: x86_64, freestanding C.
 - Bootloader: Limine (BIOS and UEFI).
@@ -7,7 +7,7 @@
 - Serial: COM1 115200 8N1, mirrors screen output.
 - Keyboard: PS/2 scancode set 1, translated to ASCII; Shift for capitals/symbols. Polled in the main loop (no IRQ1 handler). Reason: polling is stable in QEMU for this phase. The IDT/PIC are in place, so an IRQ1 handler with a circular buffer can be added later if needed. IRQ1 stays masked to avoid spurious interrupts.
 - Prompt: line editor with Backspace, Tab, Escape, Enter, history (up/down).
-- Commands: help, about, clear, echo, mem, ticks (uptime), tasks (ps), spawn <name>, halt.
+- Commands: help, about, clear, echo, mem, ticks (uptime), tasks (ps), spawn <name>, vm, vtest, halt.
 
 ## Interrupts
 
@@ -21,7 +21,10 @@
 - Limine memory map (`limine_memmap_request`) is read at boot.
 - PMM: bitmap frame allocator (4 KiB frames). All frames start as used; only usable memmap regions are freed. Covers up to 1 GiB. `mem` reports total/used/free bytes.
 - Heap: simple first-fit allocator with split and coalesce over a contiguous PMM region (up to 1 MiB). `kmalloc`/`kfree` are basic.
-- Paging: no new page tables yet. The kernel runs on the Limine higher-half mapping (HHDM for physical access). Full paging/virtual memory management is left for a later phase.
+- Paging: kernel-owned PML4/PDPT/PD/PT built from PMM frames. The Limine page tables are deep-cloned (including huge-page entries) and CR3 is switched to the new PML4. The higher-half kernel mapping and the HHDM mapping from Limine are preserved by the clone. NXE is enabled in IA32_EFER before switching.
+- Framebuffer mapping: the framebuffer virtual range is marked with the PCD bit (uncached) after `vga_init` (`vm_uncache_range`) because it is MMIO. This is best-effort: it works when the framebuffer is mapped with 4 KiB pages; if a 2 MiB/1 GiB huge page covers the range, the current walker does not split it.
+- VM API: `vm_map(va, pa, flags)`, `vm_unmap(va)`, `vm_protect(va, flags)`. Flags: `VM_PRESENT`, `VM_WRITE`, `VM_USER`, `VM_UNCACHED` (sets PCD). `vm_protect` sets NX (bit 63) by default when the execute flag (bit 5 in flags) is not set.
+- #PF: vector 14 handler prints "PAGE FAULT" with CR2 and the error code to serial and screen, then halts. A controlled test mode (`pf_test_mode`) lets the handler advance RIP by 3 bytes and return so the kernel can continue; `vtest` uses this to trigger a read-only fault without killing the kernel.
 
 ## Memory note
 
@@ -37,9 +40,19 @@ The old static back buffer (1920x1080x4 = 8 MB in BSS) was removed. The back buf
 - Critical sections use `cli`/`sti` around task list reads and scheduler state.
 - Shell commands: `tasks`/`ps` (id, state, ticks, name) and `spawn <name>`.
 
+## Virtual memory map (current)
+
+- `0xffff800000000000` and higher-half: HHDM (Limine mapping, cloned) for physical-memory access via `hhdm + phys`.
+- Kernel code/data/BSS: higher-half mapping provided by Limine, preserved by the clone.
+- Framebuffer: virtual address provided by Limine (HHDM-mapped when needed), marked uncached (PCD) when mapped by 4 KiB PTEs.
+- `0x0000500000000000` (test VA): used by `vtest` only; mapped then unmapped.
+- User space (`0x0000000000000000` - lower half): not used yet.
+
 ## Future
 
-- Full paging and virtual memory management (Phase 3b).
+- Userland (ring 3) processes, per-process address spaces, and ELF loading.
+- Split huge pages when a 4 KiB-granularity protection change is needed (framebuffer/MMIO).
+- TLB shootdown strategy when SMP arrives.
 - IRQ1 keyboard handler (circular buffer) if needed.
 - Preemptive context switching from the timer IRQ (if stability allows).
 - Telemetry hooks for Luz (defense) and Sombra (attack) profiles.
