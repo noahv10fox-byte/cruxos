@@ -55,7 +55,7 @@ def type_line(text):
     monitor("sendkey ret")
     time.sleep(0.5)
 
-time.sleep(3)
+time.sleep(5)
 type_line("help")
 time.sleep(1)
 type_line("about")
