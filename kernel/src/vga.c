@@ -47,6 +47,29 @@ static void draw_cell(int row, int col) {
     }
 }
 
+static void flush_cell(int row, int col) {
+    if (!back || !fb) return;
+    if (row < 0 || col < 0 || row >= rows || col >= cols) return;
+    int x0 = col * 8, y0 = row * 16;
+    for (int yy = 0; yy < 16; yy++) {
+        uint32_t *src = &back[(y0 + yy) * (int)pitch_px + x0];
+        uint8_t *d = (uint8_t *)fb->address + (y0 + yy) * fb->pitch + x0 * (fb->bpp == 24 ? 3 : 4);
+        for (int xx = 0; xx < 8; xx++) {
+            uint32_t p = src[xx];
+            uint32_t pix = ((p & 0xFF) << fb->blue_shift) |
+                           (((p >> 8) & 0xFF) << fb->green_shift) |
+                           (((p >> 16) & 0xFF) << fb->red_shift);
+            if (fb->bpp == 24) {
+                d[xx * 3 + 0] = (pix >> 0) & 0xFF;
+                d[xx * 3 + 1] = (pix >> 8) & 0xFF;
+                d[xx * 3 + 2] = (pix >> 16) & 0xFF;
+            } else {
+                *(uint32_t *)(d + xx * 4) = pix;
+            }
+        }
+    }
+}
+
 static void flush(void) {
     uint8_t *dst = (uint8_t *)fb->address;
     uint64_t byte_pitch = fb->pitch;
@@ -166,7 +189,8 @@ void vga_putc(char c) {
     }
     draw_cell(old_row, old_col);
     if (old_row != cursor_row || old_col != cursor_col) draw_cell(cursor_row, cursor_col);
-    flush();
+    flush_cell(old_row, old_col);
+    if (old_row != cursor_row || old_col != cursor_col) flush_cell(cursor_row, cursor_col);
 }
 
 void vga_puts(const char *s) {
@@ -185,5 +209,5 @@ void vga_tick(void) {
     last = t;
     cursor_visible = !cursor_visible;
     draw_cell(cursor_row, cursor_col);
-    flush();
+    flush_cell(cursor_row, cursor_col);
 }
