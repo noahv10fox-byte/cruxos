@@ -12,7 +12,6 @@ static int cursor_col = 0;
 static uint8_t attr = (VGA_COLOR_LIGHT_GREY) | (VGA_COLOR_BLUE << 4);
 
 static void update_cursor(void) {
-    if (hhdm == 0) return;
     uint16_t pos = (uint16_t)(cursor_row * VGA_WIDTH + cursor_col);
     __asm__ volatile ("outb %0, %1" : : "a"((uint8_t)0x0F), "Nd"((uint16_t)0x3D4));
     __asm__ volatile ("outb %0, %1" : : "a"((uint8_t)(pos & 0xFF)), "Nd"((uint16_t)0x3D5));
@@ -27,6 +26,7 @@ void vga_init(uint64_t o) {
 }
 
 void vga_clear(void) {
+    return; /* debug: skip VGA writes */
     if (hhdm == 0) return;
     for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
         vga_buf()[i] = (uint16_t)' ' | ((uint16_t)attr << 8);
@@ -51,7 +51,7 @@ static void scroll(void) {
 }
 
 void vga_putc(char c) {
-    if (hhdm == 0) return;
+    return; /* debug: skip VGA writes */
     if (c == '\n') {
         cursor_col = 0;
         cursor_row++;
