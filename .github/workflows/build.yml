@@ -25,8 +25,18 @@ jobs:
         run: |
           python3 tools/qemu_test.py cruxos.iso
 
+      - name: Upload screen capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cruxos-screen
+          path: /tmp/cruxos-screen.ppm
+          if-no-files-found: ignore
+
       - name: Upload ISO
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cruxos-iso
           path: cruxos.iso
+          if-no-files-found: ignore
