@@ -275,7 +275,7 @@ void kmain(void) {
     for (;;) {
         vga_tick();
         if (!keyboard_has_char()) {
-            __asm__ volatile ("hlt");
+            __asm__ volatile ("pause");
             continue;
         }
         int c = keyboard_getc();
