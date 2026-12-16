@@ -20,11 +20,23 @@
 #define VGA_COLOR_YELLOW 14
 #define VGA_COLOR_WHITE 15
 
-void vga_init(uint64_t hhdm_offset);
+typedef struct {
+    void *address;
+    uint64_t width;
+    uint64_t height;
+    uint64_t pitch;
+    uint16_t bpp;
+    uint8_t red_shift;
+    uint8_t green_shift;
+    uint8_t blue_shift;
+} fb_info_t;
+
+void vga_init(fb_info_t *fb);
 void vga_clear(void);
 void vga_set_attr(uint8_t fg, uint8_t bg);
 void vga_putc(char c);
 void vga_puts(const char *s);
 void vga_backspace(void);
+void vga_tick(void);
 
 #endif
