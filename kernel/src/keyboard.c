@@ -26,16 +26,16 @@ int keyboard_has_char(void) {
         if (extended) {
             extended = 0;
             if (!release) {
-                char c = 0;
+                int c = 0;
                 switch (sc) {
-                    case 0x48: c = (char)KEY_UP; break;
-                    case 0x50: c = (char)KEY_DOWN; break;
-                    case 0x4B: c = (char)KEY_LEFT; break;
-                    case 0x4D: c = (char)KEY_RIGHT; break;
-                    case 0x1C: c = (char)KEY_ENTER; break;
+                    case 0x48: c = KEY_UP; break;
+                    case 0x50: c = KEY_DOWN; break;
+                    case 0x4B: c = KEY_LEFT; break;
+                    case 0x4D: c = KEY_RIGHT; break;
+                    case 0x1C: c = KEY_ENTER; break;
                     default: c = 0; break;
                 }
-                if (c) push((unsigned char)c);
+                if (c) push(c);
             }
             return head != tail;
         }
@@ -57,16 +57,16 @@ int keyboard_has_char(void) {
                 'Z','X','C','V','B','N','M','<','>','?',0,'*',0,' ',0,
             };
             int sh = left_shift || right_shift;
-            char c = sh ? shifted_tbl[sc] : unshifted[sc];
-            if (c) push((unsigned char)c);
+            int c = sh ? shifted_tbl[sc] : unshifted[sc];
+            if (c) push(c);
         }
     }
     return head != tail;
 }
 
-char keyboard_getc(void) {
+int keyboard_getc(void) {
     if (head == tail) return 0;
-    char c = (char)buf[tail];
+    int c = (int)buf[tail];
     tail = (tail + 1) % BUF;
     return c;
 }
