@@ -3,3 +3,6 @@ iso_root/
 *.iso
 limine-binary/
 limine-binary.tar.gz
+
+# generated font header
+kernel/include/font8x8.h
