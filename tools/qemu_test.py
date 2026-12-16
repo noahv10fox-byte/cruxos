@@ -13,7 +13,7 @@ proc = subprocess.Popen(
     ["qemu-system-x86_64", "-M", "q35", "-cdrom", iso, "-m", "256M",
      "-display", "none", "-serial", "file:" + serial_path,
      "-qmp", "unix:" + qmp_path + ",server,nowait", "-no-reboot"],
-    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 for _ in range(100):
     if os.path.exists(qmp_path):
@@ -56,7 +56,7 @@ def type_line(text):
     monitor("sendkey ret")
     time.sleep(0.5)
 
-time.sleep(2)
+time.sleep(3)
 type_line("help")
 time.sleep(1)
 type_line("about")
@@ -84,5 +84,10 @@ for needle, label in checks:
         print("FAIL: missing", label, repr(needle))
         ok = False
 if not ok:
+    try:
+        err = proc.stderr.read().decode(errors="replace")
+        print("QEMU STDERR:\n", err)
+    except Exception:
+        pass
     sys.exit(1)
 print("PASS")
