@@ -1,108 +1,104 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdnoreturn.h>
+#include <string.h>
+#include "vga.h"
+#include "serial.h"
+#include "keyboard.h"
 
-#include "limine.h"
+static int strcmp(const char *a, const char *b) { while (*a && *a == *b) { a++; b++; } return (unsigned char)*a - (unsigned char)*b; }
+static int strncmp(const char *a, const char *b, size_t n) { for (size_t i = 0; i < n; i++) { if (a[i] != b[i]) return (unsigned char)a[i] - (unsigned char)b[i]; if (a[i] == 0) return 0; } return 0; }
+static size_t strlen(const char *s) { size_t n = 0; while (s[n]) n++; return n; }
+static char *strcpy(char *d, const char *s) { char *r = d; while ((*d++ = *s++)); return r; }
 
-__attribute__((used, section(".limine_requests")))
-static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
+#define LINE 256
+#define HIST 16
+static char line[LINE];
+static int linelen = 0;
+static char history[HIST][LINE];
+static int hist_count = 0;
+static int hist_pos = 0;
 
-__attribute__((used, section(".limine_requests")))
-static volatile struct limine_framebuffer_request framebuffer_request = {
-    .id = LIMINE_FRAMEBUFFER_REQUEST_ID,
-    .revision = 0
-};
+static void outc(char c) { vga_putc(c); serial_putc(c); }
+static void outs(const char *s) { vga_puts(s); serial_puts(s); }
 
-__attribute__((used, section(".limine_requests_start")))
-static volatile uint64_t limine_requests_start_marker[] = LIMINE_REQUESTS_START_MARKER;
-
-__attribute__((used, section(".limine_requests_end")))
-static volatile uint64_t limine_requests_end_marker[] = LIMINE_REQUESTS_END_MARKER;
-
-static void hcf(void) {
-    for (;;) __asm__ volatile ("hlt");
+static void prompt(void) {
+    vga_set_attr(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLUE);
+    outs("crux> ");
+    vga_set_attr(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
 }
+static void cmd_help(void) { outs("Commands:\n  help   - list commands\n  about  - CruxOS info\n  clear  - clear screen\n  echo   - print text\n  halt   - power off\n"); }
+static void cmd_about(void) { outs("CruxOS v0.2.0\nFreestanding x86_64 kernel, Limine boot, QEMU.\nPhase 1: screen and keyboard.\n"); }
+static void cmd_clear(void) { vga_clear(); serial_puts("\033[2J\033[H"); }
+static void cmd_echo(const char *arg) { outs(arg); outs("\n"); }
+static void cmd_halt(void) { outs("Halting...\n"); __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604)); for (;;) __asm__ volatile ("hlt"); }
 
-static const uint8_t font_C[8] = { 0x38, 0x60, 0xC0, 0xC0, 0xC0, 0x60, 0x38, 0x00 };
-static const uint8_t font_r[8] = { 0x00, 0x00, 0x70, 0x60, 0x40, 0x40, 0x40, 0x00 };
-static const uint8_t font_u[8] = { 0x00, 0x00, 0x88, 0x88, 0x88, 0x88, 0x78, 0x00 };
-static const uint8_t font_x[8] = { 0x00, 0x00, 0x88, 0x50, 0x20, 0x50, 0x88, 0x00 };
-static const uint8_t font_O[8] = { 0x38, 0x44, 0x82, 0x82, 0x82, 0x44, 0x38, 0x00 };
-static const uint8_t font_S[8] = { 0x3C, 0x60, 0x60, 0x30, 0x0C, 0x0C, 0x78, 0x00 };
-static const uint8_t font_space[8] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
-
-static const uint8_t *glyph_for(char c) {
-    switch (c) {
-        case 'C': return font_C;
-        case 'r': return font_r;
-        case 'u': return font_u;
-        case 'x': return font_x;
-        case 'O': return font_O;
-        case 'S': return font_S;
-        default:  return font_space;
-    }
-}
-
-static void put_pixel(struct limine_framebuffer *fb, int x, int y, uint32_t color) {
-    if (x < 0 || y < 0) return;
-    if ((size_t)x >= fb->width || (size_t)y >= fb->height) return;
-    uint32_t *p = (uint32_t *)((char *)fb->address + (size_t)y * fb->pitch + (size_t)x * 4);
-    *p = color;
-}
-
-static void draw_glyph(struct limine_framebuffer *fb, const uint8_t *g, int ox, int oy, int scale, uint32_t color) {
-    for (int row = 0; row < 8; row++) {
-        for (int col = 0; col < 8; col++) {
-            if (g[row] & (1 << (7 - col))) {
-                for (int sy = 0; sy < scale; sy++)
-                    for (int sx = 0; sx < scale; sx++)
-                        put_pixel(fb, ox + col * scale + sx, oy + row * scale + sy, color);
-            }
-        }
-    }
+static void process_line(void) {
+    outs("\n");
+    while (linelen > 0 && (line[linelen-1] == ' ' || line[linelen-1] == '\t')) linelen--;
+    line[linelen] = '\0';
+    if (linelen == 0) { prompt(); return; }
+    if (hist_count < HIST) { strcpy(history[hist_count], line); hist_count++; }
+    else { for (int i = 1; i < HIST; i++) strcpy(history[i-1], history[i]); strcpy(history[HIST-1], line); }
+    hist_pos = hist_count;
+    if (strcmp(line, "help") == 0) cmd_help();
+    else if (strcmp(line, "about") == 0) cmd_about();
+    else if (strcmp(line, "clear") == 0) cmd_clear();
+    else if (strncmp(line, "echo ", 5) == 0) cmd_echo(line + 5);
+    else if (strcmp(line, "echo") == 0) outs("\n");
+    else if (strcmp(line, "halt") == 0) cmd_halt();
+    else { vga_set_attr(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE); outs("unknown command: "); outs(line); outs("\n"); vga_set_attr(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE); }
+    prompt();
 }
 
 void kmain(void) {
-    if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) hcf();
-    if (framebuffer_request.response == NULL || framebuffer_request.response->framebuffer_count < 1) hcf();
-
-    struct limine_framebuffer *fb = framebuffer_request.response->framebuffers[0];
-    if (fb->memory_model != LIMINE_FRAMEBUFFER_RGB || fb->bpp != 32) hcf();
-
-    const uint32_t bg = 0x000B1220;
-    const uint32_t fg = 0x00E8F0FF;
-
-    for (size_t y = 0; y < fb->height; y++)
-        for (size_t x = 0; x < fb->width; x++)
-            put_pixel(fb, (int)x, (int)y, bg);
-
-    const char *str = "CruxOS";
-    const int scale = 8;
-    const int charw = 8 * scale;
-    const int gap = 2 * scale;
-    size_t len = 0;
-    while (str[len] != '\0') len++;
-
-    int totalw = (int)len * charw + (int)(len > 0 ? len - 1 : 0) * gap;
-    int totalh = 8 * scale;
-
-    int x0 = ((int)fb->width - totalw) / 2;
-    int y0 = ((int)fb->height - totalh) / 2;
-
-    for (size_t i = 0; i < len; i++)
-        draw_glyph(fb, glyph_for(str[i]), x0 + (int)i * (charw + gap), y0, scale, fg);
-
-    int cx = x0 + totalw + 2 * scale;
-    int cy = y0;
+    serial_init();
+    vga_init();
+    vga_clear();
+    vga_set_attr(VGA_COLOR_LIGHT_BLUE, VGA_COLOR_BLUE);
+    outs("CruxOS v0.2.0\nType 'help' for commands.\n\n");
+    vga_set_attr(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
+    keyboard_init();
+    prompt();
     for (;;) {
-        for (int yy = 0; yy < 8 * scale; yy++)
-            for (int xx = 0; xx < scale; xx++)
-                put_pixel(fb, cx + xx, cy + yy, fg);
-        for (volatile uint64_t d = 0; d < 15000000ULL; d++) { }
-        for (int yy = 0; yy < 8 * scale; yy++)
-            for (int xx = 0; xx < scale; xx++)
-                put_pixel(fb, cx + xx, cy + yy, bg);
-        for (volatile uint64_t d = 0; d < 15000000ULL; d++) { }
+        if (!keyboard_has_char()) { __asm__ volatile ("hlt"); continue; }
+        char c = keyboard_getc();
+        if (c == KEY_ENTER) { process_line(); linelen = 0; continue; }
+        if (c == KEY_BACKSPACE) {
+            if (linelen > 0) { linelen--; line[linelen] = '\0'; vga_backspace(); serial_puts("\b \b"); }
+            continue;
+        }
+        if (c == KEY_UP) {
+            if (hist_count > 0 && hist_pos > 0) {
+                hist_pos--;
+                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+                strcpy(line, history[hist_pos]); linelen = strlen(line); outs(line);
+            }
+            continue;
+        }
+        if (c == KEY_DOWN) {
+            if (hist_pos < hist_count - 1) {
+                hist_pos++;
+                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+                strcpy(line, history[hist_pos]); linelen = strlen(line); outs(line);
+            } else {
+                hist_pos = hist_count;
+                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+                linelen = 0; line[0] = '\0';
+            }
+            continue;
+        }
+        if (c == KEY_TAB) {
+            for (int i = 0; i < 4 && linelen < LINE - 1; i++) { line[linelen++] = ' '; outc(' '); }
+            continue;
+        }
+        if (c == KEY_ESC) {
+            while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+            linelen = 0; line[0] = '\0';
+            continue;
+        }
+        if (c >= 32 && c < 127 && linelen < LINE - 1) {
+            line[linelen++] = c; line[linelen] = '\0'; outc(c);
+        }
     }
 }
