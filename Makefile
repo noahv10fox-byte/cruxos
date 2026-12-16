@@ -9,8 +9,9 @@ CFLAGS := -g -O2 -pipe -Wall -Wextra -std=gnu11 -ffreestanding -fno-stack-protec
 	-mno-mmx -mno-sse -mno-sse2 -mno-red-zone -mcmodel=kernel -MMD -MP \
 	-I kernel/include
 
-LDFLAGS := -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 \
-	-T kernel/linker-scripts/$(ARCH).lds
+LDFLAGS := -m64 -nostdlib -static -no-pie \
+	-Wl,-z,max-page-size=0x1000 \
+	-Wl,-T,kernel/linker-scripts/$(ARCH).lds
 
 SRCS := $(shell find kernel/src -name '*.c')
 OBJS := $(patsubst kernel/src/%.c, build/obj/%.c.o, $(SRCS))
