@@ -151,6 +151,14 @@ void kmain(void) {
     if (hhdm_request.response != NULL) hhdm_offset = hhdm_request.response->offset;
     serial_init();
     serial_puts("CruxOS v0.2.0\n");
+    serial_puts("hhdm=");
+    {
+        char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
+        for (int b=60;b>=0;b-=4){ int d=(hhdm_offset>>b)&0xF; hx[i++]= (d<10)?'0'+d:'a'+d-10; }
+        hx[i]='\0';
+        serial_puts(hx);
+        serial_puts("\n");
+    }
     serial_puts("Type 'help' for commands.\n\n");
     vga_init(hhdm_offset);
     vga_clear();
