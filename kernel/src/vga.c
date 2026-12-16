@@ -1,5 +1,7 @@
 #include "vga.h"
 #include "font8x8.h"
+#include "pmm.h"
+#include "pit.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -10,7 +12,6 @@ static int cols = 0, rows = 0;
 static int cursor_row = 0, cursor_col = 0;
 static uint8_t attr = (VGA_COLOR_LIGHT_GREY) | (VGA_COLOR_BLUE << 4);
 static int cursor_visible = 1;
-static uint32_t tick_counter = 0;
 
 static const uint32_t palette[16] = {
     0x1a1a2e, 0x1a2744, 0x2d6a4f, 0x1b9aaa,
@@ -82,8 +83,10 @@ void vga_init(fb_info_t *f) {
     rows = (int)(H / 16);
     if (cols > 160) cols = 160;
     if (rows > 64) rows = 64;
-    static uint32_t pool[1920 * 1080];
-    back = pool;
+    size_t bytes = (size_t)(H * pitch_px * sizeof(uint32_t));
+    uint64_t frames = (bytes + 4095) / 4096;
+    back = (uint32_t *)pmm_alloc_contiguous(frames);
+    if (!back) return;
     for (int r = 0; r < rows; r++)
         for (int c = 0; c < cols; c++) {
             grid_char[r][c] = ' ';
@@ -176,9 +179,10 @@ void vga_backspace(void) {
 
 void vga_tick(void) {
     if (!back) return;
-    tick_counter++;
-    if (tick_counter < 50000) return;
-    tick_counter = 0;
+    static uint64_t last = 0;
+    uint64_t t = pit_ticks();
+    if (t - last < 50) return;
+    last = t;
     cursor_visible = !cursor_visible;
     draw_cell(cursor_row, cursor_col);
     flush();

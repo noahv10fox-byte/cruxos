@@ -26,9 +26,20 @@ static volatile struct limine_framebuffer_request fb_request = {
     .revision = 0
 };
 
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_memmap_request memmap_request = {
+    .id = LIMINE_MEMMAP_REQUEST_ID,
+    .revision = 0
+};
+
 #include "vga.h"
 #include "serial.h"
 #include "keyboard.h"
+#include "pmm.h"
+#include "heap.h"
+#include "idt.h"
+#include "pic.h"
+#include "pit.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -43,7 +54,6 @@ static int strncmp(const char *a, const char *b, size_t n) {
 }
 static size_t strlen(const char *s) { size_t n=0; while (s[n]) n++; return n; }
 static char *strcpy(char *d, const char *s) { char *r=d; while ((*d++=*s++)); return r; }
-
 
 #define LINE 256
 #define HIST 16
@@ -77,13 +87,15 @@ static void cmd_help(void) {
     outs("  about  - CruxOS info\n");
     outs("  clear  - clear screen\n");
     outs("  echo   - print text\n");
+    outs("  mem    - show PMM memory usage\n");
+    outs("  ticks  - show PIT tick count\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.4.0\n");
+    outs("CruxOS v0.5.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 1: screen and keyboard.\n");
+    outs("Phase 2: interrupts and memory.\n");
 }
 
 static void cmd_clear(void) {
@@ -93,6 +105,77 @@ static void cmd_clear(void) {
 
 static void cmd_echo(const char *arg) {
     outs(arg);
+    outs("\n");
+}
+
+static void cmd_mem(void) {
+    uint64_t total = pmm_total_frames() * pmm_frame_size();
+    uint64_t used = pmm_used_frames() * pmm_frame_size();
+    uint64_t free = pmm_free_frames() * pmm_frame_size();
+    char buf[128];
+    /* simple number formatting */
+    /* total */
+    outs("PMM: total=");
+    /* print decimal */
+    {
+        char tmp[32]; int ti=0; uint64_t v=total;
+        if (v==0) tmp[ti++]='0';
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
+        tmp[ti]='\0';
+        /* reverse */
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
+        outs(tmp);
+    }
+    outs(" used=");
+    {
+        char tmp[32]; int ti=0; uint64_t v=used;
+        if (v==0) tmp[ti++]='0';
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
+        tmp[ti]='\0';
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
+        outs(tmp);
+    }
+    outs(" free=");
+    {
+        char tmp[32]; int ti=0; uint64_t v=free;
+        if (v==0) tmp[ti++]='0';
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
+        tmp[ti]='\0';
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
+        outs(tmp);
+    }
+    outs(" bytes\n");
+    outs("Heap: total=");
+    {
+        char tmp[32]; int ti=0; uint64_t v=heap_total_bytes();
+        if (v==0) tmp[ti++]='0';
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
+        tmp[ti]='\0';
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
+        outs(tmp);
+    }
+    outs(" used=");
+    {
+        char tmp[32]; int ti=0; uint64_t v=heap_used_bytes();
+        if (v==0) tmp[ti++]='0';
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
+        tmp[ti]='\0';
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
+        outs(tmp);
+    }
+    outs(" bytes\n");
+    (void)buf;
+}
+
+static void cmd_ticks(void) {
+    uint64_t t = pit_ticks();
+    char tmp[32]; int ti=0;
+    if (t==0) tmp[ti++]='0';
+    while (t>0){ tmp[ti++]='0'+(t%10); t/=10; }
+    tmp[ti]='\0';
+    for (int a=0,b=ti-1;a<b;a++,b--){ char c=tmp[a]; tmp[a]=tmp[b]; tmp[b]=c; }
+    outs("ticks=");
+    outs(tmp);
     outs("\n");
 }
 
@@ -123,6 +206,8 @@ static void process_line(void) {
     else if (strcmp(line, "clear") == 0) cmd_clear();
     else if (strncmp(line, "echo ", 5) == 0) cmd_echo(line + 5);
     else if (strcmp(line, "echo") == 0) outs("\n");
+    else if (strcmp(line, "mem") == 0) cmd_mem();
+    else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
     else if (strcmp(line, "halt") == 0) cmd_halt();
     else {
         print_err("unknown command: ");
@@ -154,7 +239,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.4.0\n");
+    serial_puts("CruxOS v0.5.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -163,11 +248,26 @@ void kmain(void) {
         serial_puts(hx);
         serial_puts("\n");
     }
+
+    /* Memory */
+    struct limine_memmap_response *mm = 0;
+    if (memmap_request.response != NULL) mm = memmap_request.response;
+    pmm_init(mm, hhdm_offset);
+    heap_init();
+
+    /* Interrupts */
+    pic_init();
+    /* mask all IRQs except timer (IRQ0) */
+    for (int i = 1; i < 16; i++) pic_set_mask(i);
+    pit_init(100);
+    idt_init();
+    __asm__ volatile ("sti");
+
     serial_puts("Type 'help' for commands.\n\n");
     vga_init(&fbinfo);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.4.0\n");
+    vga_puts("CruxOS v0.5.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();
@@ -175,7 +275,7 @@ void kmain(void) {
     for (;;) {
         vga_tick();
         if (!keyboard_has_char()) {
-            __asm__ volatile ("pause");
+            __asm__ volatile ("hlt");
             continue;
         }
         int c = keyboard_getc();
