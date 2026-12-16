@@ -49,7 +49,7 @@ static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame)
                 pf_test_recovered = 1;
                 serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
                 serial_puts(" err="); serial_hex64(err); serial_puts("\n");
-                if (frame) frame->rip += (uint64_t)pf_test_skip;
+                if (frame) frame->rip += 3;
                 return;
             }
             serial_puts("PAGE FAULT: cr2="); serial_hex64(cr2);
