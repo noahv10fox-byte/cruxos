@@ -17,8 +17,8 @@ uint64_t vm_table_count(void);
 uint64_t vm_mapped_pages(void);
 
 /* controlled #PF test hooks */
-extern int pf_test_mode;
-extern int pf_test_recovered;
-extern int pf_test_skip;
+extern volatile int pf_test_mode;
+extern volatile int pf_test_recovered;
+extern volatile int pf_test_skip;
 
 #endif
