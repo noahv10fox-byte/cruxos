@@ -1,0 +1,5 @@
+build/
+iso_root/
+*.iso
+limine-binary/
+limine-binary.tar.gz
