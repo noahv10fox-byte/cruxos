@@ -27,7 +27,7 @@ $(KERNEL): $(OBJS) kernel/include/font8x8.h
 	mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
-build/obj/%.c.o: kernel/src/%.c
+build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
