@@ -6,7 +6,7 @@
 #define VGA_MEMORY 0xB8000
 static uint64_t hhdm = 0;
 
-static uint16_t *vga_buf(void) { return (uint16_t *)(hhdm + VGA_MEMORY); }
+static uint16_t *vga_buf(void) { return (uint16_t *)VGA_MEMORY; }
 static int cursor_row = 0;
 static int cursor_col = 0;
 static uint8_t attr = (VGA_COLOR_LIGHT_GREY) | (VGA_COLOR_BLUE << 4);
@@ -21,12 +21,10 @@ static void update_cursor(void) {
 
 void vga_init(uint64_t o) {
     hhdm = o;
-    if (hhdm == 0) return;
     vga_clear();
 }
 
 void vga_clear(void) {
-    if (hhdm == 0) return;
     for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
         vga_buf()[i] = (uint16_t)' ' | ((uint16_t)attr << 8);
     cursor_row = 0;
@@ -35,12 +33,10 @@ void vga_clear(void) {
 }
 
 void vga_set_attr(uint8_t fg, uint8_t bg) {
-    if (hhdm == 0) return;
     attr = fg | (bg << 4);
 }
 
 static void scroll(void) {
-    if (hhdm == 0) return;
     for (int i = 0; i < (VGA_HEIGHT - 1) * VGA_WIDTH; i++)
         vga_buf()[i] = vga_buf()[i + VGA_WIDTH];
     for (int i = (VGA_HEIGHT - 1) * VGA_WIDTH; i < VGA_HEIGHT * VGA_WIDTH; i++)
@@ -50,7 +46,6 @@ static void scroll(void) {
 }
 
 void vga_putc(char c) {
-    return; /* debug: skip VGA writes */
     if (c == '\n') {
         cursor_col = 0;
         cursor_row++;
