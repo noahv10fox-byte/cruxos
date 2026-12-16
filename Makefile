@@ -14,7 +14,8 @@ LDFLAGS := -m64 -nostdlib -static -no-pie \
 	-Wl,-T,kernel/linker-scripts/$(ARCH).lds
 
 SRCS := $(shell find kernel/src -name '*.c')
-OBJS := $(patsubst kernel/src/%.c, build/obj/%.c.o, $(SRCS))
+ASMS := $(shell find kernel/src -name '*.S')
+OBJS := $(patsubst kernel/src/%.c, build/obj/%.c.o, $(SRCS)) $(patsubst kernel/src/%.S, build/obj/%.S.o, $(ASMS))
 
 LIMINE_TARBALL := limine-binary.tar.gz
 LIMINE_DIR := limine-binary
@@ -28,6 +29,10 @@ $(KERNEL): $(OBJS) kernel/include/font8x8.h
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
 build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+build/obj/%.S.o: kernel/src/%.S
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 

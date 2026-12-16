@@ -1,5 +1,6 @@
 #include "pit.h"
 #include "pic.h"
+#include "task.h"
 
 static volatile uint64_t ticks = 0;
 static uint32_t hz_value = 100;
@@ -20,5 +21,6 @@ uint64_t pit_ticks(void) { return ticks; }
 
 void pit_on_tick(void) {
     ticks++;
+    scheduler_tick();
     pic_eoi(0);
 }

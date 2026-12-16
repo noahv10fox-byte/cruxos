@@ -40,6 +40,7 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "idt.h"
 #include "pic.h"
 #include "pit.h"
+#include "task.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -89,13 +90,15 @@ static void cmd_help(void) {
     outs("  echo   - print text\n");
     outs("  mem    - show PMM memory usage\n");
     outs("  ticks  - show PIT tick count\n");
+    outs("  tasks  - list tasks (ps)\n");
+    outs("  spawn <name> - create a demo task\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.5.0\n");
+    outs("CruxOS v0.6.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 2: interrupts and memory.\n");
+    outs("Phase 3: tasks and scheduler.\n");
 }
 
 static void cmd_clear(void) {
@@ -179,6 +182,42 @@ static void cmd_ticks(void) {
     outs("\n");
 }
 
+static void cmd_tasks(void) {
+    __asm__ volatile ("cli");
+    outs("Tasks:\n");
+    outs("  id  state    ticks  name\n");
+    for (task_t *t = task_list_head(); t; t = t->next) {
+        char tmp[32]; int ti=0;
+        /* id */
+        { uint64_t v=t->id; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;} }
+        /* pad */
+        outs("  "); outs(tmp);
+        /* state name */
+        const char *sn = task_state_name(t->state);
+        /* simple padding to 9 */
+        int len = 0; while (sn[len]) len++;
+        outs("  "); outs(sn);
+        for (int i = len + 2; i < 9; i++) outs(" ");
+        /* ticks */
+        ti=0; { uint64_t v=t->ticks_used; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;} }
+        outs(tmp);
+        outs("  "); outs(t->name);
+        outs("\n");
+    }
+    __asm__ volatile ("sti");
+}
+
+static void cmd_spawn(const char *arg) {
+    /* skip leading spaces */
+    while (*arg == ' ' || *arg == '\t') arg++;
+    if (!*arg) { print_err("usage: spawn <name>\n"); return; }
+    char name[32]; int i=0;
+    while (arg[i] && arg[i] != ' ' && i < 31) { name[i]=arg[i]; i++; }
+    name[i]='\0';
+    task_spawn_demo(name);
+    outs("spawned "); outs(name); outs("\n");
+}
+
 static void cmd_halt(void) {
     outs("Halting...\n");
     __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
@@ -208,6 +247,8 @@ static void process_line(void) {
     else if (strcmp(line, "echo") == 0) outs("\n");
     else if (strcmp(line, "mem") == 0) cmd_mem();
     else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
+    else if (strcmp(line, "tasks") == 0 || strcmp(line, "ps") == 0) cmd_tasks();
+    else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
     else if (strcmp(line, "halt") == 0) cmd_halt();
     else {
         print_err("unknown command: ");
@@ -239,7 +280,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.5.0\n");
+    serial_puts("CruxOS v0.6.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -254,6 +295,7 @@ void kmain(void) {
     if (memmap_request.response != NULL) mm = memmap_request.response;
     pmm_init(mm, hhdm_offset);
     heap_init();
+    task_init();
 
     /* Interrupts */
     pic_init();
@@ -267,7 +309,7 @@ void kmain(void) {
     vga_init(&fbinfo);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.5.0\n");
+    vga_puts("CruxOS v0.6.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();
@@ -275,7 +317,7 @@ void kmain(void) {
     for (;;) {
         vga_tick();
         if (!keyboard_has_char()) {
-            __asm__ volatile ("pause");
+            yield();
             continue;
         }
         int c = keyboard_getc();
