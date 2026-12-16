@@ -26,16 +26,16 @@ int keyboard_has_char(void) {
         if (extended) {
             extended = 0;
             if (!release) {
-                int c = 0;
+                char c = 0;
                 switch (sc) {
-                    case 0x48: c = KEY_UP; break;
-                    case 0x50: c = KEY_DOWN; break;
-                    case 0x4B: c = KEY_LEFT; break;
-                    case 0x4D: c = KEY_RIGHT; break;
-                    case 0x1C: c = KEY_ENTER; break;
+                    case 0x48: c = (char)KEY_UP; break;
+                    case 0x50: c = (char)KEY_DOWN; break;
+                    case 0x4B: c = (char)KEY_LEFT; break;
+                    case 0x4D: c = (char)KEY_RIGHT; break;
+                    case 0x1C: c = (char)KEY_ENTER; break;
                     default: c = 0; break;
                 }
-                if (c) push(c);
+                if (c) push((unsigned char)c);
             }
             return head != tail;
         }
@@ -46,19 +46,19 @@ int keyboard_has_char(void) {
         if (!release) {
             static const char unshifted[128] = {
                 0,27,'1','2','3','4','5','6','7','8','9','0','-','=','\b','\t',
-                'q','w','e','r','t','y','u','i','o','p','[',']','\n',0,
-                'a','s','d','f','g','h','j','k','l',';','\'','`',0,'\\',
+                'q','w','e','r','t','y','u','i','o','p','[',']','\r',0,
+                'a','s','d','f','g','h','j','k','l',';','\'','`',0,'\',
                 'z','x','c','v','b','n','m',',','.','/',0,'*',0,' ',0,
             };
             static const char shifted_tbl[128] = {
                 0,27,'!','@','#','$','%','^','&','*','(',')','_','+','\b','\t',
-                'Q','W','E','R','T','Y','U','I','O','P','{','}','\n',0,
-                'A','S','D','F','G','H','J','K','L',':','\"','~',0,'|',
+                'Q','W','E','R','T','Y','U','I','O','P','{','}','\r',0,
+                'A','S','D','F','G','H','J','K','L',':','"','~',0,'|',
                 'Z','X','C','V','B','N','M','<','>','?',0,'*',0,' ',0,
             };
             int sh = left_shift || right_shift;
-            int c = sh ? shifted_tbl[sc] : unshifted[sc];
-            if (c) push(c);
+            char c = sh ? shifted_tbl[sc] : unshifted[sc];
+            if (c) push((unsigned char)c);
         }
     }
     return head != tail;
