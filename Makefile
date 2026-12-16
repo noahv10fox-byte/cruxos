@@ -1,0 +1,72 @@
+ARCH := x86_64
+IMAGE := cruxos.iso
+KERNEL := build/kernel
+CC ?= gcc
+HOST_CC ?= cc
+
+CFLAGS := -g -O2 -pipe -Wall -Wextra -std=gnu11 -ffreestanding -fno-stack-protector \
+	-fno-stack-check -fno-lto -fno-PIE -fno-PIC -m64 -march=x86-64 -mno-80387 \
+	-mno-mmx -mno-sse -mno-sse2 -mno-red-zone -mcmodel=kernel -MMD -MP \
+	-I kernel/include
+
+LDFLAGS := -m elf_x86_64 -nostdlib -static -z max-page-size=0x1000 \
+	-T kernel/linker-scripts/$(ARCH).lds
+
+SRCS := $(shell find kernel/src -name '*.c')
+OBJS := $(patsubst kernel/src/%.c, build/obj/%.c.o, $(SRCS))
+
+LIMINE_TARBALL := limine-binary.tar.gz
+LIMINE_DIR := limine-binary
+
+.PHONY: all clean distclean run run-bios
+
+all: $(IMAGE)
+
+$(KERNEL): $(OBJS)
+	mkdir -p $(@D)
+	$(CC) $(LDFLAGS) -o $@ $(OBJS)
+
+build/obj/%.c.o: kernel/src/%.c
+	mkdir -p $(@D)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(LIMINE_TARBALL):
+	curl -fL -o $@ https://github.com/Limine-Bootloader/Limine/releases/latest/download/limine-binary.tar.gz
+
+$(LIMINE_DIR): $(LIMINE_TARBALL)
+	rm -rf $(LIMINE_DIR)
+	mkdir -p $(LIMINE_DIR)
+	tar -xzf $(LIMINE_TARBALL)
+	cd $(LIMINE_DIR) && $(HOST_CC) -g -O2 -pipe -std=c99 -D_FILE_OFFSET_BITS=64 limine.c -o limine
+
+$(IMAGE): $(KERNEL) $(LIMINE_DIR)
+	rm -rf iso_root
+	mkdir -p iso_root/boot/limine iso_root/EFI/BOOT
+	cp $(KERNEL) iso_root/boot/kernel
+	cp limine.conf iso_root/boot/limine/
+	cp $(LIMINE_DIR)/limine-bios.sys $(LIMINE_DIR)/limine-bios-cd.bin $(LIMINE_DIR)/limine-uefi-cd.bin \
+		iso_root/boot/limine/
+	cp $(LIMINE_DIR)/BOOTX64.EFI $(LIMINE_DIR)/BOOTIA32.EFI iso_root/EFI/BOOT/
+	xorriso -as mkisofs -R -r -J \
+		-b boot/limine/limine-bios-cd.bin \
+		-no-emul-boot -boot-load-size 4 -boot-info-table \
+		-hfsplus -apm-block-size 2048 \
+		--efi-boot boot/limine/limine-uefi-cd.bin \
+		-efi-boot-part --efi-boot-image --protective-msdos-label \
+		iso_root -o $(IMAGE)
+	./$(LIMINE_DIR)/limine bios-install $(IMAGE)
+	rm -rf iso_root
+
+run: $(IMAGE)
+	qemu-system-x86_64 -M q35 -cdrom $(IMAGE) -m 256M
+
+run-bios: $(IMAGE)
+	qemu-system-x86_64 -M q35 -cdrom $(IMAGE) -m 256M
+
+clean:
+	rm -rf build iso_root $(IMAGE) $(OBJS) $(OBJS:.o=.d)
+
+distclean: clean
+	rm -rf $(LIMINE_DIR) $(LIMINE_TARBALL)
+
+-include $(OBJS:.o=.d)
