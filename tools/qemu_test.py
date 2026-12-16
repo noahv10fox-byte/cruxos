@@ -1,4 +1,4 @@
-import json, os, socket, subprocess, sys, time
+import json, os, socket, subprocess, sys, time, threading
 
 iso = sys.argv[1] if len(sys.argv) > 1 else "cruxos.iso"
 qmp_path = "/tmp/cruxos-qmp.sock"
@@ -14,29 +14,56 @@ proc = subprocess.Popen(
      "-qmp", "unix:" + qmp_path + ",server,nowait", "-no-reboot"],
     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
+out_chunks = []
+def drain():
+    try:
+        while True:
+            b = proc.stdout.read(4096)
+            if not b:
+                break
+            out_chunks.append(b)
+    except Exception:
+        pass
+t = threading.Thread(target=drain, daemon=True)
+t.start()
+
 for _ in range(100):
     if os.path.exists(qmp_path):
         break
     time.sleep(0.1)
 else:
     proc.kill()
+    t.join(timeout=2)
+    out = b"".join(out_chunks).decode(errors="replace")
+    print("=== SERIAL OUTPUT ===")
+    print(out)
+    print("=== END ===")
     print("FAIL: qmp socket not created")
     sys.exit(1)
 
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
 s.settimeout(5)
 s.connect(qmp_path)
-s.recv(4096)
-s.sendall(b'{"execute":"qmp_capabilities"}\n')
-s.recv(4096)
+try:
+    s.recv(4096)
+except Exception:
+    pass
+try:
+    s.sendall(b'{"execute":"qmp_capabilities"}\n')
+    s.recv(4096)
+except Exception:
+    pass
 
 def monitor(cmd):
     payload = {"execute": "human-monitor-command", "arguments": {"command-line": cmd}}
-    s.sendall((json.dumps(payload) + "\n").encode())
-    time.sleep(0.1)
     try:
-        s.recv(4096)
-    except socket.timeout:
+        s.sendall((json.dumps(payload) + "\n").encode())
+        time.sleep(0.1)
+        try:
+            s.recv(4096)
+        except socket.timeout:
+            pass
+    except Exception:
         pass
 
 def type_line(text):
@@ -69,8 +96,14 @@ try:
     proc.wait(timeout=5)
 except subprocess.TimeoutExpired:
     proc.kill()
+    proc.wait(timeout=2)
+try:
+    s.close()
+except Exception:
+    pass
+t.join(timeout=2)
 
-out = proc.stdout.read().decode(errors="replace")
+out = b"".join(out_chunks).decode(errors="replace")
 
 print("=== SERIAL OUTPUT ===")
 print(out)
@@ -83,7 +116,8 @@ for needle, label in checks:
         print("FAIL: missing", label, repr(needle))
         ok = False
 if not ok:
-    err = proc.stderr.read().decode(errors="replace")
+    err = proc.stderr.read().decode(errors="replace") if proc.stderr else ""
     print("QEMU STDERR:\n", err)
+    print("QEMU RC:", proc.returncode)
     sys.exit(1)
 print("PASS")
