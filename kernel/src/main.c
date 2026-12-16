@@ -129,7 +129,7 @@ static void process_line(void) {
 void kmain(void) {
     if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) { for (;;) __asm__ volatile ("hlt"); }
     uint64_t hhdm_offset = 0;
-    if (hhdm_request.response != NULL) hhdm_offset = hhdm_request.response->offset;
+    hhdm_offset = 0; /* debug: disable VGA */
     serial_init();
     serial_puts("CruxOS v0.2.0\n");
     serial_puts("hhdm=");
