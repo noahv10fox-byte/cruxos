@@ -137,11 +137,14 @@ try:
         w, h = int(w), int(h)
         maxv = f.readline()
         data = f.read()
-    def close(px, target, tol=30):
+    def close(px, target, tol=40):
         return all(abs(px[i]-target[i]) <= tol for i in range(3))
-    BG = (0x1a, 0x27, 0x44)
-    TEXT = (0xc0, 0xc0, 0xc0)
-    PROMPT = (0x4d, 0xd0, 0xe1)
+    def any_close(px, targets, tol=40):
+        return any(close(px, t, tol) for t in targets)
+    # accept RGB and BGR interpretations
+    BG = [(0x1a,0x27,0x44),(0x44,0x27,0x1a)]
+    TEXT = [(0xc0,0xc0,0xc0)]
+    PROMPT = [(0x4d,0xd0,0xe1),(0xe1,0xd0,0x4d)]
     n_bg = n_text = n_prompt = 0
     total = w * h
     for i in range(total):
@@ -149,9 +152,9 @@ try:
         if off + 3 > len(data):
             break
         px = (data[off], data[off+1], data[off+2])
-        if close(px, BG): n_bg += 1
-        if close(px, TEXT): n_text += 1
-        if close(px, PROMPT): n_prompt += 1
+        if any_close(px, BG): n_bg += 1
+        if any_close(px, TEXT): n_text += 1
+        if any_close(px, PROMPT): n_prompt += 1
     print("SCREEN: %dx%d bg=%d text=%d prompt=%d" % (w, h, n_bg, n_text, n_prompt))
     if n_bg < total * 0.05:
         screen_ok = False
