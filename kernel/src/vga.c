@@ -11,22 +11,6 @@ static int cursor_row = 0;
 static int cursor_col = 0;
 static uint8_t attr = (VGA_COLOR_LIGHT_GREY) | (VGA_COLOR_BLUE << 4);
 
-static void map_vga(void) {
-    uint64_t cr3;
-    __asm__ volatile ("mov %%cr3, %0" : "=r"(cr3));
-    cr3 &= ~0xFFFULL;
-    uint64_t *pml4 = (uint64_t *)(hhdm + cr3);
-    if (!(pml4[0] & 1)) return;
-    uint64_t *pdpt = (uint64_t *)(hhdm + (pml4[0] & ~0xFFFULL));
-    if (!(pdpt[0] & 1)) return;
-    uint64_t *pd = (uint64_t *)(hhdm + (pdpt[0] & ~0xFFFULL));
-    if (pd[0] & (1ULL << 7)) return;
-    if (!(pd[0] & 1)) return;
-    uint64_t *pt = (uint64_t *)(hhdm + (pd[0] & ~0xFFFULL));
-    pt[0xB8] = VGA_MEMORY | 0x3;
-    __asm__ volatile ("invlpg (%0)" : : "r"((void *)VGA_MEMORY) : "memory");
-}
-
 static void update_cursor(void) {
     uint16_t pos = (uint16_t)(cursor_row * VGA_WIDTH + cursor_col);
     __asm__ volatile ("outb %0, %1" : : "a"((uint8_t)0x0F), "Nd"((uint16_t)0x3D4));
@@ -38,11 +22,11 @@ static void update_cursor(void) {
 void vga_init(uint64_t o) {
     hhdm = o;
     if (hhdm == 0) return;
-    map_vga();
     vga_clear();
 }
 
 void vga_clear(void) {
+    return;
     if (hhdm == 0) return;
     for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
         vga_buf()[i] = (uint16_t)' ' | ((uint16_t)attr << 8);
@@ -67,6 +51,7 @@ static void scroll(void) {
 }
 
 void vga_putc(char c) {
+    return;
     if (hhdm == 0) return;
     if (c == '\n') {
         cursor_col = 0;
