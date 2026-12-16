@@ -1,16 +1,16 @@
 # CruxOS
 
 CruxOS is a freestanding x86_64 operating system kernel written in C, booted with the
-Limine bootloader and run under QEMU. This repository holds up to Phase 1: a text-mode
-shell with a real keyboard and a visible screen.
+Limine bootloader and run under QEMU. This repository holds up to Phase 2: interrupts
+and memory management.
 
-Current release: v0.4.0.
+Current release: v0.5.0.
 
 ## Phase plan (one line per phase)
 
 - Phase 0: Bootable kernel that prints "CruxOS" and loops.
-- Phase 1: Text-mode screen, PS/2 keyboard, serial, command prompt (this release).
-- Phase 2: Interrupts beyond keyboard, timer, memory management.
+- Phase 1: Text-mode screen, PS/2 keyboard, serial, command prompt (v0.4.0).
+- Phase 2: Interrupts (IDT/PIC/PIT), memory management (PMM + heap) (this release).
 - Phase 3: Simple process and thread scheduling.
 - Phase 4: Virtual filesystem and basic drivers.
 - Phase 5: User space and system calls.
@@ -46,6 +46,8 @@ make clean  # remove build artifacts
 - `about` - CruxOS version and description
 - `clear` - clear the screen
 - `echo <text>` - print text
+- `mem` - show PMM and heap memory usage
+- `ticks` (or `uptime`) - show PIT tick count
 - `halt` - power off (QEMU)
 
 Arrow up/down recall history. Backspace edits. Tab inserts spaces. Escape clears the line.

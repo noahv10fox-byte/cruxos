@@ -1,24 +1,41 @@
-# CruxOS design (Phase 1)
+# CruxOS design (Phase 2)
 
 - Architecture: x86_64, freestanding C.
 - Bootloader: Limine (BIOS and UEFI).
-- Display: Limine framebuffer, 8x16 bitmap font, blue background. Back buffer flushed on every write; the whole grid is redrawn on scroll and clear.
-- Cursor: 2 px bar at the left of the active cell, blinking in vga_tick(). Each written cell is redrawn at once, so text is never hidden by the cursor.
+- Display: Limine framebuffer, 8x16 bitmap font, blue background. Back buffer is allocated from the PMM to match the real framebuffer size (not a fixed 8 MB static array). The whole grid is redrawn on scroll and clear.
+- Cursor: 2 px bar at the left of the active cell. It blinks from PIT ticks (100 Hz, toggle every 50 ticks) instead of a busy loop counter.
 - Serial: COM1 115200 8N1, mirrors screen output.
-- Keyboard: PS/2 scancode set 1, translated to ASCII; Shift for capitals/symbols. Polled in the main loop (no IDT handler; QEMU stability).
+- Keyboard: PS/2 scancode set 1, translated to ASCII; Shift for capitals/symbols. Polled in the main loop (no IRQ1 handler). Reason: polling is stable in QEMU for this phase. The IDT/PIC are in place, so an IRQ1 handler with a circular buffer can be added later if needed. IRQ1 stays masked to avoid spurious interrupts.
 - Prompt: line editor with Backspace, Tab, Escape, Enter, history (up/down).
-- Commands: help, about, clear, echo, halt.
-- Palette: blue bg, light grey text, light cyan prompt, light green ok, light red error, light blue info.
+- Commands: help, about, clear, echo, mem, ticks (uptime), halt.
 
-## Keyboard map (scancode set 1, selected)
+## Interrupts
 
-- 0x01 Esc, 0x0E Backspace, 0x0F Tab, 0x1C Enter, 0x1D Ctrl, 0x2A/0x36 Shift
-- 0x39 Space, 0x3A CapsLock (ignored)
-- Letters 0x10-0x32, digits 0x02-0x0B with Shift symbols
-- Extended (0xE0 prefix): 0x48 Up, 0x50 Down, 0x4B Left, 0x4D Right
+- IDT: 256 entries loaded with `lidt`. Stubs for exceptions 0-31 and IRQs 32-47. Common handler in C.
+- Exceptions: #PF (0x0E) prints "PAGE FAULT" with CR2 and the error code to serial and screen, then halts. #DF (0x08) prints "DOUBLE FAULT" to serial and screen, then halts. Other exceptions print the vector and error code, then halt. No silent triple fault.
+- PIC: remapped to vectors 32-47. All IRQs masked except IRQ0 (timer).
+- PIT: channel 0, mode 3, 100 Hz. The handler increments a tick counter and sends EOI.
+
+## Memory
+
+- Limine memory map (`limine_memmap_request`) is read at boot.
+- PMM: bitmap frame allocator (4 KiB frames). All frames start as used; only usable memmap regions are freed. Covers up to 1 GiB. `mem` reports total/used/free bytes.
+- Heap: simple first-fit allocator with split and coalesce over a contiguous PMM region (up to 1 MiB). `kmalloc`/`kfree` are basic.
+- Paging: no new page tables yet. The kernel runs on the Limine higher-half mapping (HHDM for physical access). Full paging/virtual memory management is left for a later phase.
+
+## Memory note
+
+The old static back buffer (1920x1080x4 = 8 MB in BSS) was removed. The back buffer is now allocated from the PMM at the real framebuffer size.
 
 ## Future
 
-- Timer (PIT) for timed cursor and scheduling.
-- Memory management and paging (Phase 2).
+- Timer-based scheduling.
+- Full paging and virtual memory management.
+- IRQ1 keyboard handler (circular buffer) if needed.
 - Telemetry hooks for Luz (defense) and Sombra (attack) profiles.
+
+## Visual goals (Noah)
+
+- Impressive boot animations with a loading screen.
+- Smoother than macOS, with lower RAM use.
+- To be done in later phases; this space is reserved for that work.

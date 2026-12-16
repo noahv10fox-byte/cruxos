@@ -89,6 +89,10 @@ type_line("about")
 time.sleep(1)
 type_line("echo hello")
 time.sleep(1)
+type_line("mem")
+time.sleep(1)
+type_line("ticks")
+time.sleep(1)
 
 # capture screen
 payload = {"execute": "screendump", "arguments": {"filename": "/tmp/cruxos-screen.ppm"}}
@@ -172,7 +176,14 @@ except Exception as e:
     screen_msg = "screen capture failed: %s" % e
     print("SCREEN ERROR:", e)
 
-checks = [("crux>", "prompt"), ("Commands:", "help header"), ("CruxOS v0.4.0", "about version"), ("hello", "echo output")]
+checks = [
+    ("crux>", "prompt"),
+    ("Commands:", "help header"),
+    ("CruxOS v0.5.0", "about version"),
+    ("hello", "echo output"),
+    ("PMM: total=", "mem output"),
+    ("ticks=", "ticks output"),
+]
 ok = True
 for needle, label in checks:
     if needle not in out:
