@@ -1,4 +1,4 @@
-# CruxOS design (Phase 2)
+# CruxOS design (Phase 3)
 
 - Architecture: x86_64, freestanding C.
 - Bootloader: Limine (BIOS and UEFI).
@@ -7,7 +7,7 @@
 - Serial: COM1 115200 8N1, mirrors screen output.
 - Keyboard: PS/2 scancode set 1, translated to ASCII; Shift for capitals/symbols. Polled in the main loop (no IRQ1 handler). Reason: polling is stable in QEMU for this phase. The IDT/PIC are in place, so an IRQ1 handler with a circular buffer can be added later if needed. IRQ1 stays masked to avoid spurious interrupts.
 - Prompt: line editor with Backspace, Tab, Escape, Enter, history (up/down).
-- Commands: help, about, clear, echo, mem, ticks (uptime), halt.
+- Commands: help, about, clear, echo, mem, ticks (uptime), tasks (ps), spawn <name>, halt.
 
 ## Interrupts
 
@@ -27,11 +27,21 @@
 
 The old static back buffer (1920x1080x4 = 8 MB in BSS) was removed. The back buffer is now allocated from the PMM at the real framebuffer size.
 
+## Tasks and scheduler (Phase 3)
+
+- Task structure: id, name, state (READY, RUNNING, BLOCKED, ZOMBIE), tick counter, quantum, saved context (rsp, rip and callee-saved registers), own stack.
+- Stacks come from the PMM (4 pages = 16 KiB per task). The boot context is treated as the first task ("shell").
+- Context switch is a small assembly routine (`kernel/src/context.S`) that saves/restores the callee-saved registers and rsp/rip.
+- Scheduler: round-robin. The PIT tick increments the running task's tick counter and requests a reschedule. Switching happens at safe yield points (cooperative) to keep QEMU stable; tasks call `yield()` in their loops, so no task starves the shell. Preemptive switching from the IRQ frame was avoided because it risks corrupting state on this freestanding kernel.
+- Demo tasks: `idle`, `counter-a`, `counter-b` (prints to serial periodically). `spawn <name>` creates another counter task.
+- Critical sections use `cli`/`sti` around task list reads and scheduler state.
+- Shell commands: `tasks`/`ps` (id, state, ticks, name) and `spawn <name>`.
+
 ## Future
 
-- Timer-based scheduling.
-- Full paging and virtual memory management.
+- Full paging and virtual memory management (Phase 3b).
 - IRQ1 keyboard handler (circular buffer) if needed.
+- Preemptive context switching from the timer IRQ (if stability allows).
 - Telemetry hooks for Luz (defense) and Sombra (attack) profiles.
 
 ## Visual goals (Noah)
