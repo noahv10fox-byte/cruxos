@@ -1,0 +1,36 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl xorriso qemu-system-x86
+
+      - name: Build kernel and ISO
+        run: make
+
+      - name: Boot test (headless)
+        run: |
+          set +e
+          timeout 20 qemu-system-x86_64 -M q35 -cdrom cruxos.iso -m 256M -display none -no-reboot
+          rc=$?
+          echo "qemu exit code: $rc"
+          test "$rc" -eq 124
+
+      - name: Upload ISO
+        uses: actions/upload-artifact@v4
+        with:
+          name: cruxos-iso
+          path: cruxos.iso
