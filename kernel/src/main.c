@@ -150,13 +150,14 @@ void kmain(void) {
     uint64_t hhdm_offset = 0;
     if (hhdm_request.response != NULL) hhdm_offset = hhdm_request.response->offset;
     serial_init();
+    serial_puts("CruxOS v0.2.0\n");
+    serial_puts("Type 'help' for commands.\n\n");
     vga_init(hhdm_offset);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    print_info("CruxOS v0.2.0\n");
-    print_info("Type 'help' for commands.\n\n");
+    vga_puts("CruxOS v0.2.0\n");
+    vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
-
     prompt();
 
     for (;;) {
