@@ -74,6 +74,7 @@ uint64_t pmm_total_frames(void) { return total_frames; }
 uint64_t pmm_used_frames(void) { return used_frames; }
 uint64_t pmm_free_frames(void) { return (total_frames > used_frames) ? (total_frames - used_frames) : 0; }
 uint64_t pmm_frame_size(void) { return PAGE_SIZE; }
+uint64_t pmm_hhdm_offset(void) { return hhdm_offset; }
 
 
 void *pmm_alloc_contiguous(uint64_t frames) {

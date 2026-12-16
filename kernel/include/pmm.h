@@ -11,4 +11,5 @@ uint64_t pmm_total_frames(void);
 uint64_t pmm_used_frames(void);
 uint64_t pmm_free_frames(void);
 uint64_t pmm_frame_size(void);
+uint64_t pmm_hhdm_offset(void);
 #endif

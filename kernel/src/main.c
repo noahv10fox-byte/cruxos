@@ -41,6 +41,7 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "pic.h"
 #include "pit.h"
 #include "task.h"
+#include "vm.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -92,13 +93,15 @@ static void cmd_help(void) {
     outs("  ticks  - show PIT tick count\n");
     outs("  tasks  - list tasks (ps)\n");
     outs("  spawn <name> - create a demo task\n");
+    outs("  vm     - show virtual memory status\n");
+    outs("  vtest  - test VM map/unmap and #PF\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.6.0\n");
+    outs("CruxOS v0.7.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 3: tasks and scheduler.\n");
+    outs("Phase 3b: virtual memory.\n");
 }
 
 static void cmd_clear(void) {
@@ -218,6 +221,56 @@ static void cmd_spawn(const char *arg) {
     outs("spawned "); outs(name); outs("\n");
 }
 
+static void cmd_vm(void) {
+    char tmp[32];
+    outs("VM: CR3=");
+    uint64_t c = vm_cr3();
+    /* hex */
+    outs("0x");
+    for (int b = 60; b >= 0; b -= 4) { int d = (c >> b) & 0xF; outc((d < 10) ? '0' + d : 'a' + d - 10); }
+    outs("\n");
+    outs("tables=");
+    uint64_t t = vm_table_count();
+    int ti = 0; if (t == 0) tmp[ti++] = '0'; while (t > 0) { tmp[ti++] = '0' + (t % 10); t /= 10; } tmp[ti] = '\0';
+    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
+    outs(tmp); outs("\n");
+    outs("mapped_pages=");
+    uint64_t p = vm_mapped_pages();
+    ti = 0; if (p == 0) tmp[ti++] = '0'; while (p > 0) { tmp[ti++] = '0' + (p % 10); p /= 10; } tmp[ti] = '\0';
+    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
+    outs(tmp); outs("\n");
+}
+
+static void cmd_vtest(void) {
+    /* map a page, write, read, unmap */
+    uint64_t va = 0x500000000000ULL;
+    void *fr = pmm_alloc_frame();
+    if (!fr) { print_err("vtest: no frame\n"); return; }
+    uint64_t pa = (uint64_t)fr - pmm_hhdm_offset();
+    vm_map(va, pa, VM_PRESENT | VM_WRITE);
+    volatile uint64_t *ptr = (volatile uint64_t *)va;
+    *ptr = 0x123456789abcdef0ULL;
+    if (*ptr != 0x123456789abcdef0ULL) { print_err("vtest: data mismatch\n"); }
+    else { outs("vtest: map/write/read OK\n"); }
+    vm_unmap(va);
+    pmm_free_frame(fr);
+
+    /* controlled read-only fault test */
+    void *fr2 = pmm_alloc_frame();
+    if (!fr2) { print_err("vtest: no frame2\n"); return; }
+    uint64_t pa2 = (uint64_t)fr2 - pmm_hhdm_offset();
+    vm_map(va, pa2, VM_PRESENT); /* read-only */
+    pf_test_mode = 1;
+    pf_test_recovered = 0;
+    pf_test_skip = 3;
+    __asm__ volatile ("movb $0, (%0)" : : "r"((char *)va) : "memory");
+    pf_test_mode = 0;
+    if (pf_test_recovered) outs("vtest: read-only #PF handled OK\n");
+    else print_err("vtest: #PF not triggered\n");
+    vm_unmap(va);
+    pmm_free_frame(fr2);
+}
+
 static void cmd_halt(void) {
     outs("Halting...\n");
     __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
@@ -249,6 +302,8 @@ static void process_line(void) {
     else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
     else if (strcmp(line, "tasks") == 0 || strcmp(line, "ps") == 0) cmd_tasks();
     else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
+    else if (strcmp(line, "vm") == 0) cmd_vm();
+    else if (strcmp(line, "vtest") == 0) cmd_vtest();
     else if (strcmp(line, "halt") == 0) cmd_halt();
     else {
         print_err("unknown command: ");
@@ -280,7 +335,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.6.0\n");
+    serial_puts("CruxOS v0.7.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -295,6 +350,7 @@ void kmain(void) {
     if (memmap_request.response != NULL) mm = memmap_request.response;
     pmm_init(mm, hhdm_offset);
     heap_init();
+    vm_init();
     task_init();
 
     /* Interrupts */
@@ -307,9 +363,10 @@ void kmain(void) {
 
     serial_puts("Type 'help' for commands.\n\n");
     vga_init(&fbinfo);
+    if (fbinfo.address) vm_uncache_range((uint64_t)fbinfo.address, fbinfo.width * fbinfo.height * 4);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.6.0\n");
+    vga_puts("CruxOS v0.7.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();

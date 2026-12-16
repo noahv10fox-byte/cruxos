@@ -3,6 +3,7 @@
 #include "serial.h"
 #include "pit.h"
 #include "pic.h"
+#include "vm.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -40,10 +41,19 @@ static void serial_hex64(uint64_t v) {
 
 static void halt_forever(void) { for (;;) __asm__ volatile ("cli; hlt"); }
 
-static void common_handler(int vec, uint64_t err) {
+static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame) {
     if (vec < 32) {
         if (vec == 14) {
             uint64_t cr2; __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
+            if (pf_test_mode) {
+                pf_test_recovered = 1;
+                serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
+                serial_puts(" err="); serial_hex64(err); serial_puts("\n");
+                vga_set_attr(12, 1); vga_puts("PAGE FAULT (controlled)\n");
+                vga_set_attr(7, 1);
+                if (frame) frame->rip += (uint64_t)pf_test_skip;
+                return;
+            }
             serial_puts("PAGE FAULT: cr2="); serial_hex64(cr2);
             serial_puts(" err="); serial_hex64(err); serial_puts("\n");
             vga_set_attr(12, 1); vga_puts("PAGE FAULT\n");
@@ -70,9 +80,9 @@ static void common_handler(int vec, uint64_t err) {
 }
 
 #define ISR_NOERR(n) \
-__attribute__((interrupt)) void isr_##n(struct interrupt_frame *frame) { (void)frame; common_handler(n, 0); }
+__attribute__((interrupt)) void isr_##n(struct interrupt_frame *frame) { common_handler(n, 0, frame); }
 #define ISR_ERR(n) \
-__attribute__((interrupt)) void isr_##n(struct interrupt_frame *frame, uint64_t error_code) { (void)frame; common_handler(n, error_code); }
+__attribute__((interrupt)) void isr_##n(struct interrupt_frame *frame, uint64_t error_code) { common_handler(n, error_code, frame); }
 
 /* exceptions: 8,10,11,12,13,14,17,21,29,30 have error codes */
 ISR_NOERR(0) ISR_NOERR(1) ISR_NOERR(2) ISR_NOERR(3) ISR_NOERR(4) ISR_NOERR(5) ISR_NOERR(6) ISR_NOERR(7)
