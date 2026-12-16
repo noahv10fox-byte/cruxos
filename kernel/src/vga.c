@@ -26,7 +26,6 @@ void vga_init(uint64_t o) {
 }
 
 void vga_clear(void) {
-    return; /* debug: skip VGA writes */
     if (hhdm == 0) return;
     for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
         vga_buf()[i] = (uint16_t)' ' | ((uint16_t)attr << 8);
