@@ -1,14 +1,14 @@
 # CruxOS
 
-CruxOS is a freestanding x86_64 operating system kernel written in C and a little assembly,
-booted with the Limine bootloader and tested under QEMU. This repository holds Phase 0 only:
-a minimal kernel that prints `CruxOS` on screen and stays alive.
+CruxOS is a freestanding x86_64 operating system kernel written in C, booted with the
+Limine bootloader and run under QEMU. This repository holds up to Phase 1: a text-mode
+shell with a real keyboard.
 
 ## Phase plan (one line per phase)
 
-- Phase 0: Bootable kernel that prints "CruxOS" and loops (this release).
-- Phase 1: Basic memory management and paging.
-- Phase 2: Interrupts, timer and keyboard input.
+- Phase 0: Bootable kernel that prints "CruxOS" and loops.
+- Phase 1: Text-mode screen, PS/2 keyboard, serial, command prompt (this release).
+- Phase 2: Interrupts beyond keyboard, timer, memory management.
 - Phase 3: Simple process and thread scheduling.
 - Phase 4: Virtual filesystem and basic drivers.
 - Phase 5: User space and system calls.
@@ -22,6 +22,7 @@ a minimal kernel that prints `CruxOS` on screen and stays alive.
 - curl and tar (to fetch Limine)
 - xorriso
 - QEMU (`qemu-system-x86_64`) to run
+- Python 3 (for the headless test script)
 
 On Debian/Ubuntu:
 
@@ -37,6 +38,16 @@ make run    # builds and boots in QEMU
 make clean  # remove build artifacts
 ```
 
+## Shell commands
+
+- `help` - list commands
+- `about` - CruxOS version and description
+- `clear` - clear the screen
+- `echo <text>` - print text
+- `halt` - power off (QEMU)
+
+Arrow up/down recall history. Backspace edits. Tab inserts spaces. Escape clears the line.
+
 ## Repository layout
 
 ```
@@ -45,10 +56,11 @@ kernel/      kernel source, linker scripts, headers
 libc/        freestanding C library helpers (future)
 user/        user-space programs (future)
 gui/         graphical interface (future)
-tools/       helper scripts and tools
+tools/       helper scripts (QEMU test)
 docs/        design notes
 ```
 
-## License
+## Color palette
 
-See LICENSE if present. CruxOS is an educational project.
+Background blue (surface), light grey text, light cyan prompt, light green ok,
+light red error, light blue info. One monospaced font (VGA hardware font).

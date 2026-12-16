@@ -21,13 +21,9 @@ jobs:
       - name: Build kernel and ISO
         run: make
 
-      - name: Boot test (headless)
+      - name: Boot and prompt test (headless)
         run: |
-          set +e
-          timeout 20 qemu-system-x86_64 -M q35 -cdrom cruxos.iso -m 256M -display none -no-reboot
-          rc=$?
-          echo "qemu exit code: $rc"
-          test "$rc" -eq 124
+          python3 tools/qemu_test.py cruxos.iso
 
       - name: Upload ISO
         uses: actions/upload-artifact@v4
