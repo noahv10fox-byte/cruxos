@@ -263,7 +263,7 @@ static void cmd_vtest(void) {
     pf_test_mode = 1;
     pf_test_recovered = 0;
     pf_test_skip = 3;
-    __asm__ volatile ("movb $0, (%0)" : : "r"((char *)va) : "memory");
+    __asm__ volatile ("movb $0, (%0)" : : "a"((char *)va) : "memory", "cc");
     pf_test_mode = 0;
     if (pf_test_recovered) outs("vtest: read-only #PF handled OK\n");
     else print_err("vtest: #PF not triggered\n");
