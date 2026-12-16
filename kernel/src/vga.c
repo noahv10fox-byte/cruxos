@@ -25,11 +25,10 @@ void vga_init(uint64_t o) {
 }
 
 void vga_clear(void) {
-    for (int i = 0; i < VGA_WIDTH * VGA_HEIGHT; i++)
-        vga_buf()[i] = (uint16_t)' ' | ((uint16_t)attr << 8);
+    volatile uint16_t x = vga_buf()[0];
+    (void)x;
     cursor_row = 0;
     cursor_col = 0;
-    /* update_cursor(); */
 }
 
 void vga_set_attr(uint8_t fg, uint8_t bg) {
@@ -46,18 +45,19 @@ static void scroll(void) {
 }
 
 void vga_putc(char c) {
+    return;
     if (c == '\n') {
         cursor_col = 0;
         cursor_row++;
         if (cursor_row >= VGA_HEIGHT) scroll();
-        /* update_cursor(); */
+        update_cursor();
         return;
     }
     if (c == '\b') {
         if (cursor_col > 0) cursor_col--;
         else if (cursor_row > 0) { cursor_row--; cursor_col = VGA_WIDTH - 1; }
         vga_buf()[cursor_row * VGA_WIDTH + cursor_col] = (uint16_t)' ' | ((uint16_t)attr << 8);
-        /* update_cursor(); */
+        update_cursor();
         return;
     }
     if (c == '\t') {
@@ -74,7 +74,7 @@ void vga_putc(char c) {
         cursor_row++;
         if (cursor_row >= VGA_HEIGHT) scroll();
     }
-    /* update_cursor(); */
+    update_cursor();
 }
 
 void vga_puts(const char *s) {
