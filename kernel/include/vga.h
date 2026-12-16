@@ -1,5 +1,6 @@
 #ifndef VGA_H
 #define VGA_H
+
 #include <stdint.h>
 
 #define VGA_COLOR_BLACK 0
@@ -19,7 +20,7 @@
 #define VGA_COLOR_YELLOW 14
 #define VGA_COLOR_WHITE 15
 
-void vga_init(void);
+void vga_init(uint64_t hhdm_offset);
 void vga_clear(void);
 void vga_set_attr(uint8_t fg, uint8_t bg);
 void vga_putc(char c);
