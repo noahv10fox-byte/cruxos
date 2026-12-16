@@ -14,6 +14,12 @@ static volatile uint64_t limine_requests_start_marker[] = LIMINE_REQUESTS_START_
 __attribute__((used, section(".limine_requests_end")))
 static volatile uint64_t limine_requests_end_marker[] = LIMINE_REQUESTS_END_MARKER;
 
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_hhdm_request hhdm_request = {
+    .id = LIMINE_HHDM_REQUEST_ID,
+    .revision = 0
+};
+
 #include "vga.h"
 #include "serial.h"
 #include "keyboard.h"
@@ -140,10 +146,11 @@ static void redraw_line(void) {
 }
 
 void kmain(void) {
-    __asm__ volatile ("movb $0x41, %%al; outb %%al, $0x3F8" : : : "al");
     if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) { for (;;) __asm__ volatile ("hlt"); }
+    uint64_t hhdm_offset = 0;
+    if (hhdm_request.response != NULL) hhdm_offset = hhdm_request.response->offset;
     serial_init();
-    vga_init();
+    vga_init(hhdm_offset);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
     print_info("CruxOS v0.2.0\n");
