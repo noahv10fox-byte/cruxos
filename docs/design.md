@@ -2,7 +2,7 @@
 
 - Architecture: x86_64, freestanding C.
 - Bootloader: Limine (BIOS and UEFI).
-- Display: VGA text mode 80x25, hardware font, blue background.
+- Display: Limine framebuffer, 8x16 bitmap font, blue background.
 - Serial: COM1 115200 8N1, mirrors screen output.
 - Keyboard: PS/2 scancode set 1, translated to ASCII; Shift for capitals/symbols. Polled in the main loop (no IDT handler; QEMU stability).
 - Prompt: line editor with Backspace, Tab, Escape, Enter, history (up/down).
