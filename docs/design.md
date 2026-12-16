@@ -4,8 +4,7 @@
 - Bootloader: Limine (BIOS and UEFI).
 - Display: VGA text mode 80x25, hardware font, blue background.
 - Serial: COM1 115200 8N1, mirrors screen output.
-- Keyboard: PS/2 scancode set 1, translated to ASCII; Shift for capitals/symbols.
-- Interrupts: IDT with PIC remapped; IRQ1 keyboard handler.
+- Keyboard: PS/2 scancode set 1, translated to ASCII; Shift for capitals/symbols. Polled in the main loop (no IDT handler; QEMU stability).
 - Prompt: line editor with Backspace, Tab, Escape, Enter, history (up/down).
 - Commands: help, about, clear, echo, halt.
 - Palette: blue bg, light grey text, light cyan prompt, light green ok, light red error, light blue info.
