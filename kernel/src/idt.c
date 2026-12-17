@@ -12,11 +12,12 @@ struct idtr { uint16_t limit; uint64_t base; } __attribute__((packed));
 
 static struct idt_entry idt[256];
 static struct idtr idtr;
+static uint16_t code_sel = 0x08;
 
 static void set_gate(int vec, void *handler, uint8_t type) {
     uint64_t addr = (uint64_t)handler;
     idt[vec].off_lo = addr & 0xFFFF;
-    idt[vec].sel = 0x08;
+    idt[vec].sel = code_sel;
     idt[vec].ist = 0;
     idt[vec].type_attr = type;
     idt[vec].off_mid = (addr >> 16) & 0xFFFF;
@@ -93,6 +94,7 @@ ISR_NOERR(32) ISR_NOERR(33) ISR_NOERR(34) ISR_NOERR(35) ISR_NOERR(36) ISR_NOERR(
 ISR_NOERR(40) ISR_NOERR(41) ISR_NOERR(42) ISR_NOERR(43) ISR_NOERR(44) ISR_NOERR(45) ISR_NOERR(46) ISR_NOERR(47)
 
 void idt_init(void) {
+    __asm__ volatile ("mov %%cs, %0" : "=r"(code_sel));
     void *hs[48] = {
         isr_0,isr_1,isr_2,isr_3,isr_4,isr_5,isr_6,isr_7,
         isr_8,isr_9,isr_10,isr_11,isr_12,isr_13,isr_14,isr_15,
