@@ -45,6 +45,8 @@ uint64_t vga_width(void);
 uint64_t vga_height(void);
 void vga_put_px(int x, int y, uint32_t c);
 void vga_fill_rect(int x, int y, int w, int h, uint32_t c);
+void vga_blend_px(int x, int y, uint32_t c, uint8_t alpha);
+void vga_fill_rect_blend(int x, int y, int w, int h, uint32_t c, uint8_t alpha);
 void vga_flush(void);
 void vga_flush_rect(int x, int y, int w, int h);
 void vga_draw_char(int x, int y, char ch, uint32_t fg, int scale);
