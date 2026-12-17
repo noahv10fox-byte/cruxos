@@ -4,7 +4,8 @@ import subprocess
 import time
 
 qemu = subprocess.Popen(
-    ["qemu-system-x86_64", "-cdrom", "cruxos.iso", "-m", "128M", "-nographic", "-monitor", "none"],
+    ["qemu-system-x86_64", "-cdrom", "cruxos.iso", "-m", "128M", "-nographic",
+     "-netdev", "user,id=net0", "-device", "e1000,netdev=net0", "-monitor", "none"],
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
 )
 
@@ -20,6 +21,7 @@ except Exception:
 
 qemu = subprocess.Popen(
     ["qemu-system-x86_64", "-cdrom", "cruxos.iso", "-m", "128M", "-nographic",
+     "-netdev", "user,id=net0", "-device", "e1000,netdev=net0",
      "-monitor", f"unix:{sock_path},server,nowait"],
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
 )
@@ -93,6 +95,14 @@ type_line("tree")
 time.sleep(1)
 type_line("cat noexist")
 time.sleep(1)
+type_line("net")
+time.sleep(1)
+type_line("arp")
+time.sleep(1)
+type_line("ping 10.0.2.2")
+time.sleep(2)
+type_line("udp 10.0.2.2 7 hola")
+time.sleep(2)
 type_line("user")
 time.sleep(2)
 type_line("halt")
@@ -121,7 +131,7 @@ except Exception:
 text = out.decode(errors="ignore")
 
 checks = [
-    ("CruxOS v0.9.0", "about version"),
+    ("CruxOS v0.10.0", "about version"),
     ("PMM: total=", "mem command"),
     ("ticks=", "ticks command"),
     ("spawned alpha", "spawn command"),
@@ -137,6 +147,10 @@ checks = [
     ("etc", "tree listing"),
     ("not found", "cat missing"),
     ("Hello from ring 3", "user program"),
+    ("52:54:00", "net mac"),
+    ("arp:", "arp command"),
+    ("ping: reply", "ping reply"),
+    ("udp:", "udp command"),
 ]
 
 failed = []

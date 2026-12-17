@@ -47,6 +47,9 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "elf.h"
 #include "vfs.h"
 #include "user_hello_blob.h"
+#include "pci.h"
+#include "e1000.h"
+#include "net.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -108,13 +111,17 @@ static void cmd_help(void) {
     outs("  rm <path> - remove file or empty dir\n");
     outs("  tree - show whole filesystem\n");
     outs("  user   - run user-space demo program\n");
+    outs("  net    - show network status\n");
+    outs("  arp    - resolve gateway and show ARP cache\n");
+    outs("  ping <ip> - send ICMP echo\n");
+    outs("  udp <ip> <port> <text> - send UDP datagram\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.9.0\n");
+    outs("CruxOS v0.10.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 5: filesystem (VFS + ramfs).\n");
+    outs("Phase 6: network (PCI, e1000, ARP, IPv4, ICMP, UDP).\n");
 }
 
 static void cmd_clear(void) {
@@ -397,6 +404,91 @@ static void cmd_tree(void) {
     print_tree(vfs_root(), 0);
 }
 
+static void print_u64(uint64_t v) {
+    char tmp[32]; int ti = 0;
+    if (v == 0) tmp[ti++] = '0';
+    while (v > 0) { tmp[ti++] = '0' + (v % 10); v /= 10; }
+    tmp[ti] = '\0';
+    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
+    outs(tmp);
+}
+
+static void print_mac(const uint8_t *m) {
+    for (int i = 0; i < 6; i++) {
+        int d = m[i] >> 4; outc((d < 10) ? '0' + d : 'a' + d - 10);
+        d = m[i] & 0xF; outc((d < 10) ? '0' + d : 'a' + d - 10);
+        if (i < 5) outc(':');
+    }
+}
+
+static void cmd_net(void) {
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    outs("net: link up\n");
+    outs("  MAC: "); print_mac(net_mac_bytes()); outs("\n");
+    outs("  IP: "); outs(net_ip_str()); outs("\n");
+    outs("  TX packets: "); print_u64(net_tx_packets()); outs("\n");
+    outs("  RX packets: "); print_u64(net_rx_packets()); outs("\n");
+}
+
+static void cmd_arp(void) {
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    uint8_t mac[6];
+    uint32_t gw = net_parse_ip("10.0.2.2");
+    if (net_arp_resolve(gw, mac, 200) == 0) {
+        outs("arp: 10.0.2.2 -> "); print_mac(mac); outs("\n");
+    } else {
+        outs("arp: resolve failed\n");
+    }
+}
+
+static void cmd_ping(const char *arg) {
+    if (!arg || !*arg) { print_err("usage: ping <ip>\n"); return; }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    uint32_t ip = net_parse_ip(arg);
+    int rtt = 0;
+    int r = net_ping(ip, &rtt);
+    if (r == 0) {
+        outs("ping: reply from "); outs(arg); outs(" rtt="); print_u64((uint64_t)rtt); outs(" ticks\n");
+    } else if (r == -2) {
+        outs("ping: send failed\n");
+    } else {
+        outs("ping: timeout\n");
+    }
+}
+
+static void cmd_udp(const char *arg) {
+    if (!arg || !*arg) { print_err("usage: udp <ip> <port> <text>\n"); return; }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    /* parse ip */
+    char ipbuf[64]; int i = 0;
+    const char *p = arg;
+    while (*p == ' ' || *p == '\t') p++;
+    while (*p && *p != ' ' && *p != '\t' && i < 63) ipbuf[i++] = *p++;
+    ipbuf[i] = '\0';
+    while (*p == ' ' || *p == '\t') p++;
+    /* port */
+    uint16_t port = 0;
+    while (*p >= '0' && *p <= '9') { port = (uint16_t)(port * 10 + (uint16_t)(*p - '0')); p++; }
+    while (*p == ' ' || *p == '\t') p++;
+    const char *text = p;
+    if (!*ipbuf || port == 0) { print_err("usage: udp <ip> <port> <text>\n"); return; }
+
+    uint32_t ip = net_parse_ip(ipbuf);
+    size_t tlen = strlen(text);
+    int sr = net_udp_send(ip, port, 1234, text, tlen);
+    if (sr < 0) { outs("udp: send failed\n"); return; }
+    outs("udp: sent "); print_u64(tlen); outs(" bytes to "); outs(ipbuf); outs("\n");
+
+    char rxbuf[512];
+    int n = net_udp_recv(1234, rxbuf, sizeof(rxbuf) - 1, 100);
+    if (n >= 0) {
+        rxbuf[n] = '\0';
+        outs("udp: reply: "); outs(rxbuf); outs("\n");
+    } else {
+        outs("udp: no reply\n");
+    }
+}
+
 static void cmd_halt(void) {
     outs("Halting...\n");
     __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
@@ -434,10 +526,14 @@ static void process_line(void) {
     else if (strcmp(line, "user") == 0) cmd_user();
     else if (strncmp(line, "ls", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_ls(a); }
     else if (strncmp(line, "cat", 3) == 0) { const char *a = line + 3; while (*a == ' ') a++; cmd_cat(a); }
-    else if (strncmp(line, "write", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_write(a); }
+    else if (strncmp(line, "write", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_mkdir(a); }
     else if (strncmp(line, "mkdir", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_mkdir(a); }
     else if (strncmp(line, "rm", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_rm(a); }
     else if (strcmp(line, "tree") == 0) cmd_tree();
+    else if (strcmp(line, "net") == 0) cmd_net();
+    else if (strcmp(line, "arp") == 0) cmd_arp();
+    else if (strncmp(line, "ping ", 5) == 0) cmd_ping(line + 5);
+    else if (strncmp(line, "udp ", 4) == 0) cmd_udp(line + 4);
     else if (strcmp(line, "halt") == 0) cmd_halt();
     else {
         print_err("unknown command: ");
@@ -469,7 +565,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.9.0\n");
+    serial_puts("CruxOS v0.10.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -496,6 +592,8 @@ void kmain(void) {
     pit_init(100);
     idt_init();
     syscall_init();
+    net_init();
+    if (net_present() && e1000_irq_line() >= 0) pic_clear_mask((uint8_t)e1000_irq_line());
     __asm__ volatile ("sti");
 
     serial_puts("Type 'help' for commands.\n\n");
@@ -503,7 +601,7 @@ void kmain(void) {
     if (fbinfo.address) vm_uncache_range((uint64_t)fbinfo.address, fbinfo.width * fbinfo.height * 4);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.9.0\n");
+    vga_puts("CruxOS v0.10.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();

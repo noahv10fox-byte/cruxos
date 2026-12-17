@@ -85,6 +85,7 @@ static uint16_t checksum16(const void *data, size_t len) {
     return (uint16_t)(~sum);
 }
 
+/* ---------- ARP cache ---------- */
 #define ARP_CACHE 16
 struct arp_entry { uint8_t ip[4]; uint8_t mac[6]; int used; };
 static struct arp_entry arp_cache[ARP_CACHE];
@@ -119,6 +120,7 @@ static int arp_cache_get(const uint8_t *ip, uint8_t *mac_out) {
     return 0;
 }
 
+/* ---------- UDP queue ---------- */
 #define UDPQ 8
 #define UDP_PAYLOAD_MAX 512
 struct udp_dgram {
@@ -153,12 +155,14 @@ static void udpq_push(const uint8_t *src_ip, uint16_t sport, uint16_t dport,
     memcpy_u8(udpq[0].data, data, len);
 }
 
+/* ---------- ping state ---------- */
 static volatile int ping_waiting = 0;
 static volatile uint16_t ping_seq = 0;
 static volatile int ping_got = 0;
 static volatile int ping_rtt = 0;
 static volatile uint16_t ping_ident = 0x1234;
 
+/* ---------- Ethernet send ---------- */
 static int eth_send(const uint8_t *dst_mac, uint16_t eth_type,
                     const void *payload, size_t plen) {
     if (!e1000_present() || plen > 1500) return -1;
@@ -219,6 +223,7 @@ static void handle_arp(const uint8_t *payload, size_t len) {
     }
 }
 
+/* ---------- IP send ---------- */
 static uint16_t ip_ident = 1;
 
 static int ip_send(const uint8_t *dst_ip, uint8_t proto,
@@ -261,6 +266,7 @@ static int ip_send(const uint8_t *dst_ip, uint8_t proto,
     return eth_send(dst_mac, ETH_TYPE_IP, pkt, sizeof(struct ip_hdr) + plen);
 }
 
+/* ---------- ICMP ---------- */
 static void handle_icmp(const uint8_t *src_ip, const uint8_t *payload, size_t len) {
     if (len < sizeof(struct icmp_hdr)) return;
     const struct icmp_hdr *ic = (const struct icmp_hdr *)payload;
@@ -285,6 +291,7 @@ static void handle_icmp(const uint8_t *src_ip, const uint8_t *payload, size_t le
     }
 }
 
+/* ---------- UDP ---------- */
 static void handle_udp(const uint8_t *src_ip, const uint8_t *payload, size_t len) {
     if (len < sizeof(struct udp_hdr)) return;
     const struct udp_hdr *uh = (const struct udp_hdr *)payload;
@@ -297,6 +304,7 @@ static void handle_udp(const uint8_t *src_ip, const uint8_t *payload, size_t len
     udpq_push(src_ip, sport, dport, data, dlen);
 }
 
+/* ---------- IPv4 receive ---------- */
 static void handle_ip(const uint8_t *payload, size_t len) {
     if (len < sizeof(struct ip_hdr)) return;
     const struct ip_hdr *ip = (const struct ip_hdr *)payload;
@@ -317,6 +325,7 @@ static void handle_ip(const uint8_t *payload, size_t len) {
     else if (ip->proto == 17) handle_udp(ip->src, data, dlen);
 }
 
+/* ---------- Public API ---------- */
 void net_init(void) {
     for (int i = 0; i < ARP_CACHE; i++) arp_cache[i].used = 0;
     for (int i = 0; i < UDPQ; i++) udpq[i].used = 0;
@@ -427,7 +436,7 @@ int net_ping(uint32_t ip_u32, int *rtt_ticks) {
     }
 
     uint64_t start = pit_ticks();
-    while ((int)(pit_ticks() - start) < 300) {
+    while ((int)(pit_ticks() - start) < 200) {
         net_poll();
         if (ping_got) {
             ping_waiting = 0;

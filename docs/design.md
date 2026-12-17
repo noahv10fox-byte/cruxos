@@ -74,3 +74,9 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 - QEMU user networking only; fixed IP/gateway.
 - Cooperative yield in the shell; preemption only on timer ticks.
 - Minimal VFS (ramfs only), fixed fd table, small file/total size caps.
+
+## Third-party
+
+- [Limine](https://codeberg.org/Limine/Limine) bootloader (BSD-2-Clause). The
+  binary release is downloaded at build time; it is not stored in this repo.
+- Limine C headers (`limine.h`) are used under their license.

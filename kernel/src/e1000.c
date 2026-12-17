@@ -118,14 +118,17 @@ int e1000_init(void) {
 
     mmio = (volatile uint32_t *)map_bar(bar0, size);
 
+    /* reset */
     uint32_t ctrl = mmio_read32(E1000_CTRL);
     mmio_write32(E1000_CTRL, ctrl | CTRL_RST);
     delay();
     while (mmio_read32(E1000_CTRL) & CTRL_RST) {}
 
+    /* disable interrupts */
     mmio_write32(E1000_IMS, 0);
     (void)mmio_read32(E1000_ICR);
 
+    /* read MAC */
     uint32_t ral = mmio_read32(E1000_RAL0);
     uint32_t rah = mmio_read32(E1000_RAH0);
     mac[0] = (uint8_t)(ral & 0xFF);
@@ -135,10 +138,11 @@ int e1000_init(void) {
     mac[4] = (uint8_t)(rah & 0xFF);
     mac[5] = (uint8_t)((rah >> 8) & 0xFF);
 
-    rx_descs = (struct rx_desc *)kmalloc(sizeof(struct rx_desc) * NUM_RX);
+    /* allocate RX ring */
+    rx_descs = (struct rx_desc *)pmm_alloc_frame();
     if (!rx_descs) return -1;
     for (int i = 0; i < NUM_RX; i++) {
-        rx_buffers[i] = (uint8_t *)kmalloc(BUF_SIZE);
+        rx_buffers[i] = (uint8_t *)pmm_alloc_frame();
         if (!rx_buffers[i]) return -1;
         rx_descs[i].addr = v2p(rx_buffers[i]);
         rx_descs[i].length = 0;
@@ -148,35 +152,41 @@ int e1000_init(void) {
         rx_descs[i].special = 0;
     }
 
-    tx_descs = (struct tx_desc *)kmalloc(sizeof(struct tx_desc) * NUM_TX);
+    /* allocate TX ring */
+    tx_descs = (struct tx_desc *)pmm_alloc_frame();
     if (!tx_descs) return -1;
     for (int i = 0; i < NUM_TX; i++) {
-        tx_buffers[i] = (uint8_t *)kmalloc(BUF_SIZE);
+        tx_buffers[i] = (uint8_t *)pmm_alloc_frame();
         if (!tx_buffers[i]) return -1;
         tx_descs[i].addr = v2p(tx_buffers[i]);
         tx_descs[i].length = 0;
         tx_descs[i].cso = 0;
         tx_descs[i].cmd = 0;
-        tx_descs[i].status = 1;
+        tx_descs[i].status = 1; /* available */
         tx_descs[i].css = 0;
         tx_descs[i].special = 0;
     }
 
+    /* program RX ring */
     mmio_write32(E1000_RDBAL, (uint32_t)(v2p(rx_descs) & 0xFFFFFFFF));
     mmio_write32(E1000_RDBAH, (uint32_t)((v2p(rx_descs) >> 32) & 0xFFFFFFFF));
     mmio_write32(E1000_RDLEN, NUM_RX * sizeof(struct rx_desc));
     mmio_write32(E1000_RDH, 0);
     mmio_write32(E1000_RDT, NUM_RX - 1);
 
+    /* program TX ring */
     mmio_write32(E1000_TDBAL, (uint32_t)(v2p(tx_descs) & 0xFFFFFFFF));
     mmio_write32(E1000_TDBAH, (uint32_t)((v2p(tx_descs) >> 32) & 0xFFFFFFFF));
     mmio_write32(E1000_TDLEN, NUM_TX * sizeof(struct tx_desc));
     mmio_write32(E1000_TDH, 0);
     mmio_write32(E1000_TDT, 0);
 
+    /* enable RX */
     mmio_write32(E1000_RCTL, RCTL_EN | RCTL_SBP | RCTL_UPE | RCTL_MPE | RCTL_LBM_NO | RCTL_BAM | RCTL_SECRC);
+    /* enable TX */
     mmio_write32(E1000_TCTL, TCTL_EN | TCTL_PSP | (15u << 4) | (64u << 12));
 
+    /* enable RX interrupt */
     (void)mmio_read32(E1000_ICR);
     mmio_write32(E1000_IMS, (1u << 7));
 
@@ -218,7 +228,7 @@ int e1000_send(const void *data, size_t len) {
     tx_descs[i].addr = v2p(tx_buffers[i]);
     tx_descs[i].length = (uint16_t)len;
     tx_descs[i].cso = 0;
-    tx_descs[i].cmd = 0x0B;
+    tx_descs[i].cmd = 0x0B; /* EOP | IFCS | RS */
     tx_descs[i].status = 0;
     tx_descs[i].css = 0;
     tx_descs[i].special = 0;
