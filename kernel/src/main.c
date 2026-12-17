@@ -1,1 +1,1 @@
-PLACEHOLDER
+see /tmp/main_good.c
