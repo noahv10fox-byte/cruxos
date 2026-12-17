@@ -1,1 +1,1 @@
-see /tmp/main_good.c
+placeholder will replace
