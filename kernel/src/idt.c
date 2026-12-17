@@ -42,15 +42,23 @@ static void serial_hex64(uint64_t v) {
 static void halt_forever(void) { for (;;) __asm__ volatile ("cli; hlt"); }
 
 static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame) {
+    (void)frame;
     if (vec < 32) {
         if (vec == 14) {
             uint64_t cr2; __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
-            serial_puts("PF cr2="); serial_hex64(cr2); serial_puts("\n");
-            pf_test_recovered = 1;
-            serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
+            serial_puts("PF cr2="); serial_hex64(cr2); serial_puts(" err="); serial_hex64(err); serial_puts("\n");
+            if (pf_test_mode) {
+                pf_test_recovered = 1;
+                serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
+                serial_puts(" err="); serial_hex64(err); serial_puts("\n");
+                /* Make the faulting page writable so the faulting instruction retries. */
+                vm_protect(cr2 & ~0xFFFULL, VM_WRITE);
+                return;
+            }
+            serial_puts("PAGE FAULT: cr2="); serial_hex64(cr2);
             serial_puts(" err="); serial_hex64(err); serial_puts("\n");
-            if (frame) frame->rip += 3;
-            return;
+            vga_set_attr(12, 1); vga_puts("PAGE FAULT\n");
+            halt_forever();
         }
         if (vec == 8) {
             serial_puts("DOUBLE FAULT\n");
