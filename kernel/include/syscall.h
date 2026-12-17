@@ -4,6 +4,9 @@
 
 #define SYS_WRITE 0
 #define SYS_EXIT  1
+#define SYS_OPEN  2
+#define SYS_READ  3
+#define SYS_CLOSE 4
 
 struct syscall_frame {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
