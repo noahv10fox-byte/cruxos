@@ -1,4 +1,4 @@
-# CruxOS design (Phase 3b)
+# CruxOS design (Phase 4)
 
 - Architecture: x86_64, freestanding C.
 - Bootloader: Limine (BIOS and UEFI).
@@ -48,9 +48,26 @@ The old static back buffer (1920x1080x4 = 8 MB in BSS) was removed. The back buf
 - `0x0000500000000000` (test VA): used by `vtest` only; mapped then unmapped.
 - User space (`0x0000000000000000` - lower half): not used yet.
 
+
+## Userland (Phase 4)
+
+- GDT: kernel-owned GDT with 5 segments + TSS (null, kernel code 0x08, kernel data 0x10, user data 0x18, user code 0x20, TSS 0x28). Loaded with `lgdt`; data segments and CS reloaded; TSS loaded with `ltr`.
+- TSS: provides `rsp0` for ring 3 -> ring 0 transitions. `rsp0` is set to a kernel stack before entering user mode.
+- Ring 3 entry: `iretq` with user CS (0x23) / SS (0x1B), RFLAGS IF=1, user RIP and user RSP. The kernel return point is saved so `exit` and user faults can return to the shell.
+- Syscalls: `int 0x80` (IDT gate 0x80, DPL=3, interrupt gate). Arguments: `rax` = number, `rdi`/`rsi`/`rdx` = args 1-3, return in `rax`.
+  - `0` `write(fd, buf, len)`: writes bytes to serial and VGA (fd is accepted, output goes to console). Returns bytes written or -1 for invalid pointer range.
+  - `1` `exit(code)`: logs the code and returns control to the kernel shell.
+  Unknown syscall numbers return -1 and are logged.
+- ELF64 loader: minimal loader for static `ET_EXEC` x86_64 binaries. It maps PT_LOAD segments at their `p_vaddr` with 4 KiB pages from the PMM, copies `p_filesz` bytes, zeroes `p_memsz - p_filesz`, and sets USER (and WRITE when PF_W). Entry is `e_entry`.
+- User program: `user/hello.c`, compiled as a static nostdlib ELF64 (`-static -nostdlib -fno-pie -no-pie`) and embedded into the kernel as a byte array (`tools/gen_blob.py` -> `kernel/include/user_hello_blob.h`). It prints `Hello from ring 3` via `write` and then calls `exit`.
+- Shell: `user` loads the embedded ELF, maps a 4-page user stack at `0x00007f0000000000`, sets TSS.rsp0, enters ring 3, and reports return.
+- Faults from ring 3: #PF and #GP log a clear message (`USER PAGE FAULT` / `USER #GP`) and return to the kernel shell instead of halting the whole system.
+- Limits: no per-process address-space switch (user pages live in the kernel PML4), no ELF relocations/dynamic linking, no file-backed loader (embedded blob only), no signals, no preemptive user scheduling, no fork/exec.
 ## Future
 
-- Userland (ring 3) processes, per-process address spaces, and ELF loading.
+- Per-process address spaces (separate PML4 per process) and CR3 switching.
+- File-backed ELF loader (VFS / Limine module).
+- fork/exec/wait and process lifecycle.
 - Split huge pages when a 4 KiB-granularity protection change is needed (framebuffer/MMIO).
 - TLB shootdown strategy when SMP arrives.
 - IRQ1 keyboard handler (circular buffer) if needed.

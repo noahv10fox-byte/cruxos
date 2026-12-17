@@ -1,6 +1,7 @@
 ARCH := x86_64
 IMAGE := cruxos.iso
 KERNEL := build/kernel
+USER_ELF := build/user_hello
 CC ?= gcc
 HOST_CC ?= cc
 
@@ -24,11 +25,11 @@ LIMINE_DIR := limine-binary
 
 all: $(IMAGE)
 
-$(KERNEL): $(OBJS) kernel/include/font8x8.h
+$(KERNEL): $(OBJS) kernel/include/font8x8.h kernel/include/user_hello_blob.h
 	mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
-build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h
+build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h kernel/include/user_hello_blob.h
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -47,6 +48,13 @@ $(LIMINE_DIR): $(LIMINE_TARBALL)
 
 kernel/include/font8x8.h:
 	curl -fL -o $@ https://raw.githubusercontent.com/dhepper/font8x8/master/font8x8_basic.h
+
+$(USER_ELF): user/hello.c
+	mkdir -p $(@D)
+	$(CC) -static -nostdlib -m64 -O2 -fno-pie -no-pie -o $@ $<
+
+kernel/include/user_hello_blob.h: $(USER_ELF)
+	python3 tools/gen_blob.py $(USER_ELF) $@
 
 $(IMAGE): $(KERNEL) $(LIMINE_DIR)
 	rm -rf iso_root
