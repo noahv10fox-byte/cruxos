@@ -28,7 +28,6 @@ void pic_init(void) {
     outb(PIC1_DATA, ICW4_8086); io_wait();
     outb(PIC2_DATA, ICW4_8086); io_wait();
 
-    /* mask all, then unmask selectively */
     (void)a1; (void)a2;
     outb(PIC1_DATA, 0xFF);
     outb(PIC2_DATA, 0xFF);
@@ -50,7 +49,12 @@ void pic_set_mask(uint8_t irq) {
 }
 
 void pic_clear_mask(uint8_t irq) {
-    uint16_t port = (irq < 8) ? PIC1_DATA : PIC2_DATA;
-    if (irq >= 8) irq -= 8;
-    outb(port, inb(port) & ~(1 << irq));
+    if (irq >= 8) {
+        outb(PIC2_DATA, inb(PIC2_DATA) & ~(1 << (irq - 8)));
+        /* unmask cascade (IRQ2) on master so slave IRQs reach CPU */
+        outb(PIC1_DATA, inb(PIC1_DATA) & ~(1 << 2));
+    } else {
+        uint16_t port = PIC1_DATA;
+        outb(port, inb(port) & ~(1 << irq));
+    }
 }
