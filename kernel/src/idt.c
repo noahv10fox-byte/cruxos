@@ -46,12 +46,8 @@ static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame)
     if (vec < 32) {
         if (vec == 14) {
             uint64_t cr2; __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
-            serial_puts("PF cr2="); serial_hex64(cr2); serial_puts(" err="); serial_hex64(err); serial_puts("\n");
             if (pf_test_mode) {
                 pf_test_recovered = 1;
-                serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
-                serial_puts(" err="); serial_hex64(err); serial_puts("\n");
-                /* Make the faulting page writable so the faulting instruction retries. */
                 vm_protect(cr2 & ~0xFFFULL, VM_WRITE);
                 return;
             }
