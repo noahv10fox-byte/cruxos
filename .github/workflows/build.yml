@@ -1,1 +1,42 @@
-PASTE_WORKFLOW
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential curl xorriso qemu-system-x86 > /dev/null 2>&1
+
+      - name: Build kernel and ISO
+        run: make > /dev/null 2>&1
+
+      - name: Boot and prompt test (headless)
+        run: |
+          python3 tools/qemu_test.py cruxos.iso
+
+      - name: Upload screen capture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cruxos-screen
+          path: /tmp/cruxos-screen.ppm
+          if-no-files-found: ignore
+
+      - name: Upload ISO
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cruxos-iso
+          path: cruxos.iso
+          if-no-files-found: ignore
