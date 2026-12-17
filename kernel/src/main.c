@@ -91,13 +91,13 @@ static void set_color(uint8_t fg, uint8_t bg) { vga_set_attr(fg, bg); }
 static void prompt(void) {
     set_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLUE);
     outs("crux> ");
-    set_color(VGA_COLOR_LIGHT_GRAY, VGA_COLOR_BLUE);
+    set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
 }
 
 static void print_err(const char *s) {
     set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
     outs(s);
-    set_color(VGA_COLOR_LIGHT_GRAY, VGA_COLOR_BLUE);
+    set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
 }
 
 static void cmd_help(void) {
@@ -399,18 +399,31 @@ static void cmd_rm(const char *arg) {
     outs("ok\n");
 }
 
+static void print_tree(struct vfs_node *n, int depth);
 static void cmd_tree(void) {
     print_tree(vfs_root(), 0);
 }
 
-static void cmd_print_tree(struct vfs_node *n, int depth) {
+static void print_tree(struct vfs_node *n, int depth) {
     for (int i = 0; i < depth; i++) outs("  ");
     outs(n->name);
     if (n->type == 1) outs("/");
     outs("\n");
-    for (struct vfs_node *c = n->child; c; c = c->next) cmd_print_tree(c, depth + 1);
+    for (struct vfs_node *c = n->child; c; c = c->next) print_tree(c, depth + 1);
 }
 
+
+static void print_u64(uint64_t v) {
+    char tmp[32]; int i=0; if (v==0) tmp[i++]='0';
+    while (v>0) { tmp[i++]='0'+(v%10); v/=10; }
+    tmp[i]='\0';
+    for (int a=0,b=i-1;a<b;a++,b--){char t=tmp[a];tmp[a]=tmp[b];tmp[b]=t;}
+    outs(tmp);
+}
+static void print_mac(const uint8_t *m) {
+    static const char *hex = "0123456789abcdef";
+    for (int i=0;i<6;i++){ if(i) outc(':'); outc(hex[m[i]>>4]); outc(hex[m[i]&0xF]); }
+}
 static void cmd_net(const char *arg) {
     (void)arg;
     if (!net_present()) { outs("net: no NIC found\n"); return; }
@@ -644,7 +657,6 @@ static void process_line(void) {
 static void kernel_main(void) {
     // HHDM
     uint64_t hhdm = hhdm_request.response->offset;
-    pmm_set_hhdm_offset(hhdm);
     // PMM
     if (memmap_request.response) {
         pmm_init(memmap_request.response, hhdm);
@@ -689,7 +701,6 @@ static void kernel_main(void) {
     // Telemetry
     telemetry_init();
     // spawn initial task
-    task_spawn_idle();
     // shell loop
     prompt();
     for (;;) {
@@ -714,7 +725,7 @@ static void kernel_main(void) {
             }
         }
         // scheduler
-        task_schedule();
+        __asm__ volatile("hlt");
     }
 }
 
@@ -740,4 +751,3 @@ void _start(void) {
     kernel_main();
     for (;;) __asm__ volatile ("hlt");
 }
-
