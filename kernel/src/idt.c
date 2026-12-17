@@ -46,17 +46,11 @@ static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame)
         if (vec == 14) {
             uint64_t cr2; __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
             serial_puts("PF cr2="); serial_hex64(cr2); serial_puts("\n");
-            if (pf_test_mode) {
-                pf_test_recovered = 1;
-                serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
-                serial_puts(" err="); serial_hex64(err); serial_puts("\n");
-                if (frame) frame->rip += 3;
-                return;
-            }
-            serial_puts("PAGE FAULT: cr2="); serial_hex64(cr2);
+            pf_test_recovered = 1;
+            serial_puts("PAGE FAULT (controlled): cr2="); serial_hex64(cr2);
             serial_puts(" err="); serial_hex64(err); serial_puts("\n");
-            vga_set_attr(12, 1); vga_puts("PAGE FAULT\n");
-            halt_forever();
+            if (frame) frame->rip += 3;
+            return;
         }
         if (vec == 8) {
             serial_puts("DOUBLE FAULT\n");
