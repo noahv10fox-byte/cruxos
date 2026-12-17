@@ -526,7 +526,7 @@ static void process_line(void) {
     else if (strcmp(line, "user") == 0) cmd_user();
     else if (strncmp(line, "ls", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_ls(a); }
     else if (strncmp(line, "cat", 3) == 0) { const char *a = line + 3; while (*a == ' ') a++; cmd_cat(a); }
-    else if (strncmp(line, "write", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_mkdir(a); }
+    else if (strncmp(line, "write ", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_write(a); }
     else if (strncmp(line, "mkdir", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_mkdir(a); }
     else if (strncmp(line, "rm", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_rm(a); }
     else if (strcmp(line, "tree") == 0) cmd_tree();
