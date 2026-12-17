@@ -213,6 +213,27 @@ void vga_fill_rect(int x, int y, int w, int h, uint32_t c) {
             put_px(xx, yy, c);
 }
 
+
+
+void vga_blend_px(int x, int y, uint32_t c, uint8_t alpha) {
+    if (!back) return;
+    if (x < 0 || y < 0 || x >= (int)W || y >= (int)H) return;
+    uint32_t dst = back[y*(int)pitch_px + x];
+    uint8_t dr = (dst>>16)&0xFF, dg=(dst>>8)&0xFF, db=dst&0xFF;
+    uint8_t sr = (c>>16)&0xFF, sg=(c>>8)&0xFF, sb=c&0xFF;
+    uint8_t r = (sr*alpha + dr*(255-alpha))/255;
+    uint8_t g = (sg*alpha + dg*(255-alpha))/255;
+    uint8_t b = (sb*alpha + db*(255-alpha))/255;
+    back[y*(int)pitch_px + x] = (r<<16)|(g<<8)|b;
+}
+
+void vga_fill_rect_blend(int x, int y, int w, int h, uint32_t c, uint8_t alpha) {
+    if (!back) return;
+    for (int yy=y; yy<y+h; yy++)
+        for (int xx=x; xx<x+w; xx++)
+            vga_blend_px(xx, yy, c, alpha);
+}
+
 void vga_flush(void) { flush(); }
 
 void vga_draw_char(int x, int y, char ch, uint32_t fg, int scale) {
