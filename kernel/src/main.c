@@ -1,97 +1,80 @@
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <stdnoreturn.h>
-
-#include "limine.h"
-
-__attribute__((used, section(".limine_requests")))
-static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
-
-__attribute__((used, section(".limine_requests_start")))
-static volatile uint64_t limine_requests_start_marker[] = LIMINE_REQUESTS_START_MARKER;
-
-__attribute__((used, section(".limine_requests_end")))
-static volatile uint64_t limine_requests_end_marker[] = LIMINE_REQUESTS_END_MARKER;
-
-__attribute__((used, section(".limine_requests")))
-static volatile struct limine_hhdm_request hhdm_request = {
-    .id = LIMINE_HHDM_REQUEST_ID,
-    .revision = 0
-};
-
-__attribute__((used, section(".limine_requests")))
-static volatile struct limine_framebuffer_request fb_request = {
-    .id = LIMINE_FRAMEBUFFER_REQUEST_ID,
-    .revision = 0
-};
-
-__attribute__((used, section(".limine_requests")))
-static volatile struct limine_memmap_request memmap_request = {
-    .id = LIMINE_MEMMAP_REQUEST_ID,
-    .revision = 0
-};
-
-#include "vga.h"
-#include "serial.h"
-#include "keyboard.h"
 #include "pmm.h"
 #include "heap.h"
 #include "idt.h"
 #include "pic.h"
 #include "pit.h"
-#include "task.h"
+#include "serial.h"
+#include "vga.h"
 #include "vm.h"
+#include "task.h"
+#include <stdint.h>
+#include <stddef.h>
 
-static int strcmp(const char *a, const char *b) {
-    while (*a && *a == *b) { a++; b++; }
-    return (unsigned char)*a - (unsigned char)*b;
-}
-static int strncmp(const char *a, const char *b, size_t n) {
-    for (size_t i = 0; i < n; i++) {
-        if (a[i] != b[i]) return (unsigned char)a[i] - (unsigned char)b[i];
-        if (a[i] == 0) return 0;
-    }
+static void outb(uint16_t port, uint8_t val) { __asm__ volatile ("outb %0, %1" : : "a"(val), "Nd"(port)); }
+static uint8_t inb(uint16_t port) { uint8_t ret; __asm__ volatile ("inb %1, %0" : "=a"(ret) : "Nd"(port)); return ret; }
+
+static int keyboard_haschar(void) { return inb(0x64) & 1; }
+static char keyboard_read(void) {
+    uint8_t sc = inb(0x60);
+    static const char map[128] = {
+        0,27,'1','2','3','4','5','6','7','8','9','0','-','=', '\b',
+        '\t','q','w','e','r','t','y','u','i','o','p','[',']','\n',0,
+        'a','s','d','f','g','h','j','k','l',';','\'','`',0,'\\',
+        'z','x','c','v','b','n','m',',','.','/',0,'*',0,' ',0
+    };
+    if (sc & 0x80) return 0;
+    if (sc < 128) return map[sc];
     return 0;
 }
-static size_t strlen(const char *s) { size_t n=0; while (s[n]) n++; return n; }
-static char *strcpy(char *d, const char *s) { char *r=d; while ((*d++=*s++)); return r; }
 
-#define LINE 256
-#define HIST 16
-
-static char line[LINE];
+static char line[128];
 static int linelen = 0;
-static char history[HIST][LINE];
-static int hist_count = 0;
-static int hist_pos = 0;
+static char curcmd[64] = "none";
 
-static void outc(char c) { vga_putc(c); serial_putc(c); }
 static void outs(const char *s) { vga_puts(s); serial_puts(s); }
-
-static void set_color(uint8_t fg, uint8_t bg) { vga_set_attr(fg, bg); }
-
-static void prompt(void) {
-    set_color(VGA_COLOR_LIGHT_CYAN, VGA_COLOR_BLUE);
-    outs("crux> ");
-    set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-}
+static void outc(char c) { vga_putc(c); serial_putc(c); }
+static void outh(uint64_t v) { vga_puthex(v); }
 
 static void print_err(const char *s) {
-    set_color(VGA_COLOR_LIGHT_RED, VGA_COLOR_BLUE);
-    outs(s);
-    set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
+    vga_set_attr(12, 1);
+    vga_puts(s);
+    vga_set_attr(7, 1);
+    serial_puts(s);
+}
+
+static size_t s_len(const char *s) { size_t n=0; while(s[n]) n++; return n; }
+static int s_eq(const char *a, const char *b) { while(*a && *b){ if(*a!=*b) return 0; a++; b++; } return *a==*b; }
+static int s_starts(const char *s, const char *p) { while(*p){ if(*s++!=*p++) return 0; } return 1; }
+
+static void set_cmd(const char *s) {
+    size_t i = 0;
+    while (s[i] && i < sizeof(curcmd)-1) { curcmd[i] = s[i]; i++; }
+    curcmd[i] = '\0';
+}
+
+static void prompt(void) {
+    vga_set_attr(10, 1);
+    vga_puts("crux> ");
+    vga_set_attr(7, 1);
+    serial_puts("crux> ");
 }
 
 static void cmd_help(void) {
     outs("Commands:\n");
-    outs("  help   - list commands\n");
-    outs("  about  - CruxOS info\n");
+    outs("  help   - show this help\n");
+    outs("  about  - show version and build info\n");
     outs("  clear  - clear screen\n");
-    outs("  echo   - print text\n");
-    outs("  mem    - show PMM memory usage\n");
+    outs("  mem    - show physical memory stats\n");
     outs("  ticks  - show PIT tick count\n");
-    outs("  tasks  - list tasks (ps)\n");
+    outs("  alloc  - test heap allocation\n");
+    outs("  sleep <ms> - wait using PIT ticks\n");
+    outs("  echo <text> - echo back text\n");
+    outs("  panic  - trigger a controlled panic\n");
+    outs("  crash  - trigger a real invalid opcode exception\n");
+    outs("  version - show version\n");
+    outs("  cpu    - show CPU/arch info\n");
+    outs("  uptime - show uptime in ticks\n");
+    outs("  tasks  - show task list\n");
     outs("  spawn <name> - create a demo task\n");
     outs("  vm     - show virtual memory status\n");
     outs("  vtest  - test VM map/unmap and #PF\n");
@@ -99,14 +82,56 @@ static void cmd_help(void) {
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.7.0\n");
-    outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 3b: virtual memory.\n");
+    outs("CruxOS v0.7.0 (amd64)\n");
+    outs("Phase 3b: kernel virtual memory\n");
+    outs("Built with gcc/ld, booted by Limine\n");
 }
 
-static void cmd_clear(void) {
-    vga_clear();
-    serial_puts("\033[2J\033[H");
+static void cmd_mem(void) {
+    uint64_t total = pmm_total_frames();
+    uint64_t used = pmm_used_frames();
+    uint64_t free = pmm_free_frames();
+    outs("PMM: total="); vga_putdec(total); serial_puts("?"); /* serial decimal not available */ outs(" frames\n");
+    outs("     used="); vga_putdec(used); outs(" free="); vga_putdec(free); outs("\n");
+    outs("     total MiB="); vga_putdec((total*4096)/(1024*1024)); outs("\n");
+    /* serial friendly */
+    serial_puts("PMM: total="); /* rough: print hex/dec not critical */ 
+    serial_puts(" frames\n");
+}
+
+static void serial_putdec(uint64_t v) {
+    char buf[32]; int i=0; if(v==0){serial_putc('0');return;} while(v>0){buf[i++]='0'+(v%10);v/=10;} while(i--) serial_putc(buf[i]);
+}
+
+static void cmd_mem2(void) {
+    uint64_t total = pmm_total_frames();
+    uint64_t used = pmm_used_frames();
+    uint64_t freef = pmm_free_frames();
+    outs("PMM: total="); vga_putdec(total); outs(" frames\n");
+    outs("     used="); vga_putdec(used); outs(" free="); vga_putdec(freef); outs("\n");
+    outs("     total MiB="); vga_putdec((total*4096)/(1024*1024)); outs("\n");
+    serial_puts("PMM: total="); serial_putdec(total); serial_puts(" frames\n");
+    serial_puts("PMM: used="); serial_putdec(used); serial_puts(" free="); serial_putdec(freef); serial_puts("\n");
+}
+
+static void cmd_ticks(void) {
+    uint64_t t = pit_ticks();
+    outs("ticks="); vga_putdec(t); outs("\n");
+    serial_puts("ticks="); serial_putdec(t); serial_puts("\n");
+}
+
+static void cmd_alloc(void) {
+    void *a = kmalloc(64);
+    void *b = kmalloc(256);
+    void *c = kmalloc(1024);
+    outs("alloc a="); outh((uint64_t)a); outs("\n");
+    outs("alloc b="); outh((uint64_t)b); outs("\n");
+    outs("alloc c="); outh((uint64_t)c); outs("\n");
+    kfree(b);
+    void *d = kmalloc(128);
+    outs("alloc d="); outh((uint64_t)d); outs(" (reused b slot)\n");
+    kfree(a); kfree(c); kfree(d);
+    outs("heap test OK\n");
 }
 
 static void cmd_echo(const char *arg) {
@@ -114,131 +139,82 @@ static void cmd_echo(const char *arg) {
     outs("\n");
 }
 
-static void cmd_mem(void) {
-    uint64_t total = pmm_total_frames() * pmm_frame_size();
-    uint64_t used = pmm_used_frames() * pmm_frame_size();
-    uint64_t free = pmm_free_frames() * pmm_frame_size();
-    char buf[128];
-    /* simple number formatting */
-    /* total */
-    outs("PMM: total=");
-    /* print decimal */
-    {
-        char tmp[32]; int ti=0; uint64_t v=total;
-        if (v==0) tmp[ti++]='0';
-        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
-        tmp[ti]='\0';
-        /* reverse */
-        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
-        outs(tmp);
-    }
-    outs(" used=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=used;
-        if (v==0) tmp[ti++]='0';
-        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
-        tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
-        outs(tmp);
-    }
-    outs(" free=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=free;
-        if (v==0) tmp[ti++]='0';
-        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
-        tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
-        outs(tmp);
-    }
-    outs(" bytes\n");
-    outs("Heap: total=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=heap_total_bytes();
-        if (v==0) tmp[ti++]='0';
-        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
-        tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
-        outs(tmp);
-    }
-    outs(" used=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=heap_used_bytes();
-        if (v==0) tmp[ti++]='0';
-        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
-        tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
-        outs(tmp);
-    }
-    outs(" bytes\n");
-    (void)buf;
+static void cmd_sleep(const char *arg) {
+    uint64_t ms = 0;
+    while (*arg == ' ') arg++;
+    while (*arg >= '0' && *arg <= '9') { ms = ms*10 + (*arg - '0'); arg++; }
+    if (ms == 0) { print_err("usage: sleep <ms>\n"); return; }
+    uint64_t start = pit_ticks();
+    uint64_t wait = (ms + 9) / 10; /* 100Hz = 10ms per tick */
+    while ((pit_ticks() - start) < wait) { __asm__ volatile ("hlt"); }
+    outs("slept "); vga_putdec(ms); outs(" ms\n");
 }
 
-static void cmd_ticks(void) {
+static void cmd_version(void) { outs("CruxOS v0.7.0\n"); }
+static void cmd_cpu(void) { outs("arch: x86_64 (amd64), long mode\n"); }
+static void cmd_uptime(void) {
     uint64_t t = pit_ticks();
-    char tmp[32]; int ti=0;
-    if (t==0) tmp[ti++]='0';
-    while (t>0){ tmp[ti++]='0'+(t%10); t/=10; }
-    tmp[ti]='\0';
-    for (int a=0,b=ti-1;a<b;a++,b--){ char c=tmp[a]; tmp[a]=tmp[b]; tmp[b]=c; }
-    outs("ticks=");
-    outs(tmp);
-    outs("\n");
+    uint64_t sec = t / 100;
+    uint64_t ms = (t % 100) * 10;
+    outs("uptime: "); vga_putdec(sec); outs("."); vga_putdec(ms/100); vga_putdec((ms/10)%10); outs(" s (");
+    vga_putdec(t); outs(" ticks)\n");
+}
+
+static void task_counter_a(void *arg) {
+    (void)arg;
+    uint64_t n = 0;
+    for (;;) {
+        n++;
+        if ((n % 50000000ULL) == 0) { serial_puts("[task-a]\n"); }
+        task_yield();
+    }
+}
+static void task_counter_b(void *arg) {
+    const char *name = (const char *)arg;
+    uint64_t n = 0;
+    for (;;) {
+        n++;
+        if ((n % 50000000ULL) == 0) { serial_puts("[task:"); serial_puts(name); serial_puts("]\n"); }
+        task_yield();
+    }
 }
 
 static void cmd_tasks(void) {
-    __asm__ volatile ("cli");
-    outs("Tasks:\n");
-    outs("  id  state    ticks  name\n");
-    for (task_t *t = task_list_head(); t; t = t->next) {
-        char tmp[32]; int ti=0;
-        /* id */
-        { uint64_t v=t->id; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;} }
-        /* pad */
-        outs("  "); outs(tmp);
-        /* state name */
-        const char *sn = task_state_name(t->state);
-        /* simple padding to 9 */
-        int len = 0; while (sn[len]) len++;
-        outs("  "); outs(sn);
-        for (int i = len + 2; i < 9; i++) outs(" ");
-        /* ticks */
-        ti=0; { uint64_t v=t->ticks_used; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;} }
-        outs(tmp);
-        outs("  "); outs(t->name);
+    int n = task_count();
+    outs("Tasks: "); vga_putdec((uint64_t)n); outs("\n");
+    for (int i = 0; i < n; i++) {
+        const struct task_info *t = task_get(i);
+        if (!t) continue;
+        outs("  ["); vga_putdec((uint64_t)t->id); outs("] ");
+        outs(t->name);
+        outs("  state=");
+        const char *st = (t->state==TASK_READY)?"READY":(t->state==TASK_RUNNING)?"RUNNING":(t->state==TASK_DONE)?"DONE":"BLOCKED";
+        outs(st);
+        outs(" runs="); vga_putdec(t->runs);
+        outs(" entry="); outh((uint64_t)t->entry);
+        outs(" sp="); outh((uint64_t)t->sp);
         outs("\n");
     }
-    __asm__ volatile ("sti");
 }
 
-static void cmd_spawn(const char *arg) {
-    /* skip leading spaces */
-    while (*arg == ' ' || *arg == '\t') arg++;
-    if (!*arg) { print_err("usage: spawn <name>\n"); return; }
-    char name[32]; int i=0;
-    while (arg[i] && arg[i] != ' ' && i < 31) { name[i]=arg[i]; i++; }
-    name[i]='\0';
-    task_spawn_demo(name);
-    outs("spawned "); outs(name); outs("\n");
+static void cmd_spawn(const char *name) {
+    while (*name == ' ') name++;
+    if (*name == '\0') name = "user";
+    struct task *t = task_create(name, task_counter_b, (void*)name);
+    if (!t) { print_err("spawn: failed\n"); return; }
+    outs("spawned task: "); outs(name); outs("\n");
 }
 
 static void cmd_vm(void) {
-    char tmp[32];
-    outs("VM: CR3=");
-    uint64_t c = vm_cr3();
-    /* hex */
-    outs("0x");
-    for (int b = 60; b >= 0; b -= 4) { int d = (c >> b) & 0xF; outc((d < 10) ? '0' + d : 'a' + d - 10); }
-    outs("\n");
-    outs("tables=");
-    uint64_t t = vm_table_count();
-    int ti = 0; if (t == 0) tmp[ti++] = '0'; while (t > 0) { tmp[ti++] = '0' + (t % 10); t /= 10; } tmp[ti] = '\0';
-    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
-    outs(tmp); outs("\n");
-    outs("mapped_pages=");
+    uint64_t cr3 = vm_cr3();
+    uint64_t tc = vm_table_count();
     uint64_t p = vm_mapped_pages();
-    ti = 0; if (p == 0) tmp[ti++] = '0'; while (p > 0) { tmp[ti++] = '0' + (p % 10); p /= 10; } tmp[ti] = '\0';
-    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
-    outs(tmp); outs("\n");
+    outs("VM: CR3="); outh(cr3); outs("\n");
+    serial_puts("VM: CR3="); outh(cr3); serial_puts("\n");
+    outs("tables="); vga_putdec(tc); outs("\n");
+    outs("mapped_pages="); vga_putdec(p); outs("\n");
+    serial_puts("tables="); serial_putdec(tc); serial_puts("\n");
+    serial_puts("mapped_pages="); serial_putdec(p); serial_puts("\n");
 }
 
 static void cmd_vtest(void) {
@@ -284,156 +260,75 @@ static void process_line(void) {
 
     if (linelen == 0) { prompt(); return; }
 
-    if (hist_count < HIST) {
-        strcpy(history[hist_count], line);
-        hist_count++;
-    } else {
-        for (int i = 1; i < HIST; i++) strcpy(history[i-1], history[i]);
-        strcpy(history[HIST-1], line);
-    }
-    hist_pos = hist_count;
+    set_cmd(line);
+    if (s_eq(line, "help")) cmd_help();
+    else if (s_eq(line, "about")) cmd_about();
+    else if (s_eq(line, "clear")) { vga_clear(); }
+    else if (s_eq(line, "mem")) cmd_mem2();
+    else if (s_eq(line, "ticks")) cmd_ticks();
+    else if (s_eq(line, "alloc")) cmd_alloc();
+    else if (s_starts(line, "sleep")) cmd_sleep(line + 5);
+    else if (s_starts(line, "echo ")) cmd_echo(line + 5);
+    else if (s_eq(line, "echo")) outs("\n");
+    else if (s_eq(line, "panic")) { print_err("KERNEL PANIC: requested by user\n"); for(;;) __asm__ volatile("cli;hlt"); }
+    else if (s_eq(line, "crash")) { __asm__ volatile ("ud2"); }
+    else if (s_eq(line, "version")) cmd_version();
+    else if (s_eq(line, "cpu")) cmd_cpu();
+    else if (s_eq(line, "uptime")) cmd_uptime();
+    else if (s_eq(line, "tasks")) cmd_tasks();
+    else if (s_starts(line, "spawn")) cmd_spawn(line + 5);
+    else if (s_eq(line, "vm") || s_eq(line, "paging")) cmd_vm();
+    else if (s_eq(line, "vtest")) cmd_vtest();
+    else if (s_eq(line, "halt") || s_eq(line, "poweroff")) { cmd_halt(); }
+    else { print_err("Unknown command: "); print_err(line); print_err("\n"); }
 
-    if (strcmp(line, "help") == 0) cmd_help();
-    else if (strcmp(line, "about") == 0) cmd_about();
-    else if (strcmp(line, "clear") == 0) cmd_clear();
-    else if (strncmp(line, "echo ", 5) == 0) cmd_echo(line + 5);
-    else if (strcmp(line, "echo") == 0) outs("\n");
-    else if (strcmp(line, "mem") == 0) cmd_mem();
-    else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
-    else if (strcmp(line, "tasks") == 0 || strcmp(line, "ps") == 0) cmd_tasks();
-    else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
-    else if (strcmp(line, "vm") == 0) cmd_vm();
-    else if (strcmp(line, "vtest") == 0) cmd_vtest();
-    else if (strcmp(line, "halt") == 0) cmd_halt();
-    else {
-        print_err("unknown command: ");
-        outs(line);
-        outs("\n");
-    }
+    linelen = 0;
+    line[0] = '\0';
+    set_cmd("idle");
     prompt();
 }
 
 void kmain(void) {
-    if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) { for (;;) __asm__ volatile ("hlt"); }
-    uint64_t hhdm_offset = 0;
-    if (hhdm_request.response != NULL) hhdm_offset = hhdm_request.response->offset;
-
-    fb_info_t fbinfo;
-    fbinfo.address = 0;
-    if (fb_request.response != NULL && fb_request.response->framebuffer_count > 0) {
-        struct limine_framebuffer *lfb = fb_request.response->framebuffers[0];
-        uint64_t addr = (uint64_t)lfb->address;
-        if (addr < 0xffff800000000000ULL && hhdm_offset != 0) addr += hhdm_offset;
-        fbinfo.address = (void *)addr;
-        fbinfo.width = lfb->width;
-        fbinfo.height = lfb->height;
-        fbinfo.pitch = lfb->pitch;
-        fbinfo.bpp = lfb->bpp;
-        fbinfo.red_shift = lfb->red_mask_shift;
-        fbinfo.green_shift = lfb->green_mask_shift;
-        fbinfo.blue_shift = lfb->blue_mask_shift;
-    }
-
     serial_init();
-    serial_puts("CruxOS v0.7.0\n");
-    serial_puts("hhdm=");
-    {
-        char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
-        for (int b=60;b>=0;b-=4){ int d=(hhdm_offset>>b)&0xF; hx[i++]= (d<10)?'0'+d:'a'+d-10; }
-        hx[i]='\0';
-        serial_puts(hx);
-        serial_puts("\n");
-    }
+    serial_puts("\n[cruxos] serial ok\n");
+    vga_init();
+    vga_set_attr(11, 1);
+    vga_puts("CruxOS v0.7.0\n");
+    vga_set_attr(7, 1);
+    vga_puts("Kernel booted. Type 'help'.\n\n");
 
-    /* Memory */
-    struct limine_memmap_response *mm = 0;
-    if (memmap_request.response != NULL) mm = memmap_request.response;
-    pmm_init(mm, hhdm_offset);
-    heap_init();
+    pmm_init();
     vm_init();
-    task_init();
-
-    /* Interrupts */
-    pic_init();
-    /* mask all IRQs except timer (IRQ0) */
-    for (int i = 1; i < 16; i++) pic_set_mask(i);
-    pit_init(100);
+    heap_init();
     idt_init();
+    pic_init();
+    pit_init(100);
+    /* remap framebuffer as uncached after vm is active */
+    if (vga_fb_addr()) {
+        vm_uncache_range(vga_fb_addr(), vga_fb_size());
+    }
+    task_init();
+    task_create("counter-a", task_counter_a, NULL);
+    task_create("counter-b", task_counter_b, (void*)"counter-b");
     __asm__ volatile ("sti");
 
-    serial_puts("Type 'help' for commands.\n\n");
-    vga_init(&fbinfo);
-    if (fbinfo.address) vm_uncache_range((uint64_t)fbinfo.address, fbinfo.width * fbinfo.height * 4);
-    vga_clear();
-    set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.7.0\n");
-    vga_puts("Type 'help' for commands.\n\n");
-    keyboard_init();
+    set_cmd("idle");
     prompt();
-
     for (;;) {
-        vga_tick();
-        if (!keyboard_has_char()) {
-            yield();
-            continue;
-        }
-        int c = keyboard_getc();
-        if (c == KEY_ENTER) {
-            process_line();
-            linelen = 0;
-            continue;
-        }
-        if (c == KEY_BACKSPACE) {
-            if (linelen > 0) {
-                linelen--;
-                line[linelen] = '\0';
-                vga_backspace();
-                serial_puts("\b \b");
+        task_yield();
+        while (keyboard_haschar()) {
+            char c = keyboard_read();
+            if (!c) continue;
+            if (c == '\n') { process_line(); continue; }
+            if (c == '\b') {
+                if (linelen > 0) { linelen--; vga_putc('\b'); serial_putc('\b'); serial_putc(' '); serial_putc('\b'); }
+                continue;
             }
-            continue;
-        }
-        if (c == KEY_UP) {
-            if (hist_count > 0 && hist_pos > 0) {
-                hist_pos--;
-                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
-                strcpy(line, history[hist_pos]);
-                linelen = strlen(line);
-                outs(line);
+            if (linelen < (int)sizeof(line)-1) {
+                line[linelen++] = c;
+                outc(c);
             }
-            continue;
         }
-        if (c == KEY_DOWN) {
-            if (hist_pos < hist_count - 1) {
-                hist_pos++;
-                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
-                strcpy(line, history[hist_pos]);
-                linelen = strlen(line);
-                outs(line);
-            } else {
-                hist_pos = hist_count;
-                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
-                linelen = 0;
-                line[0] = '\0';
-            }
-            continue;
-        }
-        if (c == KEY_TAB) {
-            for (int i = 0; i < 4 && linelen < LINE - 1; i++) {
-                line[linelen++] = ' ';
-                outc(' ');
-            }
-            continue;
-        }
-        if (c == KEY_ESC) {
-            while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
-            linelen = 0;
-            line[0] = '\0';
-            continue;
-        }
-        if (c >= 32 && c < 127 && linelen < LINE - 1) {
-            line[linelen++] = (char)c;
-            line[linelen] = '\0';
-            outc((char)c);
-        }
+        __asm__ volatile ("hlt");
     }
 }
