@@ -3,7 +3,7 @@
 CruxOS is a small, self-made operating system project written in C and x86_64 assembly.
 It is freestanding (no Linux, no libc) and boots on QEMU with the Limine bootloader.
 
-Current release: v0.10.0.
+Current release: v0.11.0.
 
 ## What this is (and is not)
 
@@ -18,7 +18,8 @@ Current release: v0.10.0.
 - Phase 3: Interrupts and scheduler (IDT, PIT, preemptive multitasking) (v0.7.0).
 - Phase 4: User space and system calls (ring 3, ELF loader) (v0.8.0).
 - Phase 5: Filesystem (VFS + ramfs) (v0.9.0).
-- Phase 6: Network (PCI, e1000, ARP, IPv4, ICMP, UDP) (this release).
+- Phase 6: Network (PCI, e1000, ARP, IPv4, ICMP, UDP) (v0.10.0).
+- Phase 7: Kernel telemetry and event bus (this release).
 
 ## Build and run
 
@@ -55,6 +56,10 @@ The Makefile downloads the Limine binary release (v8.x) automatically on first b
 - `arp` - resolve the gateway and print its MAC
 - `ping <ip>` - send ICMP echo and show RTT
 - `udp <ip> <port> <text>` - send a UDP datagram
+- `events` - show recent telemetry events
+- `trace <pid>` - show events for a process
+- `log level <n>` - set telemetry detail level (0..3)
+- `log save <path>` - dump telemetry to a ramfs file
 - `halt`  - stop the system (QEMU exits)
 
 ## Project layout
@@ -78,6 +83,7 @@ The Makefile downloads the Limine binary release (v8.x) automatically on first b
 - v0.8.0 - Phase 4: user space (ring 3), syscalls, ELF loader.
 - v0.9.0 - Phase 5: VFS + ramfs, file syscalls, shell file commands.
 - v0.10.0 - Phase 6: PCI, e1000, ARP, IPv4, ICMP, UDP, network shell commands.
+- v0.11.0 - Phase 7: kernel telemetry event bus, `events`/`trace`/`log` commands.
 
 ## License
 

@@ -101,6 +101,16 @@ type_line("udp 10.0.2.2 7 hola")
 time.sleep(3)
 type_line("user")
 time.sleep(2)
+type_line("spawn beta")
+time.sleep(1)
+type_line("events")
+time.sleep(2)
+type_line("trace 1")
+time.sleep(1)
+type_line("log save /tmp/log.txt")
+time.sleep(1)
+type_line("cat /tmp/log.txt")
+time.sleep(1)
 type_line("halt")
 
 out = b""
@@ -135,16 +145,10 @@ while time.time() - start < 30:
         else:
             time.sleep(0.1)
 
-qemu.terminate()
-try:
-    qemu.wait(timeout=5)
-except Exception:
-    qemu.kill()
-
 text = out.decode(errors="ignore")
 
 checks = [
-    ("CruxOS v0.10.0", "about version"),
+    ("CruxOS v0.11.0", "about version"),
     ("PMM: total=", "mem command"),
     ("ticks=", "ticks command"),
     ("spawned alpha", "spawn command"),
@@ -164,6 +168,14 @@ checks = [
     ("arp:", "arp command"),
     ("ping: reply", "ping reply"),
     ("udp:", "udp command"),
+    ("events:", "events command"),
+    ("TASK_CREATE", "task create event"),
+    ("SYSCALL", "syscall event"),
+    ("NET_PING", "ping event"),
+    ("NET_UDP", "udp event"),
+    ("trace: pid=1", "trace command"),
+    ("log save: /tmp/log.txt ok", "log save"),
+    ("type=CMD", "saved log content"),
 ]
 
 failed = []

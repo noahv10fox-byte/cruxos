@@ -1,12 +1,15 @@
-# CruxOS design (Phase 6)
+# CruxOS design (Phase 7)
 
 ## Overview
 
 CruxOS is a small freestanding x86_64 kernel. It boots with Limine (BIOS/UEFI),
 prints to serial (COM1) and to a framebuffer console, and runs a small shell.
-Phase 6 adds a minimal network stack: PCI enumeration, e1000 driver,
+Phase 6 added a minimal network stack: PCI enumeration, e1000 driver,
 Ethernet, ARP, IPv4, ICMP and UDP. Fixed addresses: 10.0.2.15/24,
 gateway 10.0.2.2 (QEMU user networking).
+Phase 7 adds a kernel telemetry event bus: ordered events with sequence number,
+tick, type, pid and payload, a fixed-size ring buffer, configurable detail level,
+and shell commands to inspect and save the log.
 
 ## Boot
 
@@ -19,7 +22,7 @@ GDT/TSS, syscalls, and VFS. User mode is entered via `syscall`/`sysret`.
 Line-based shell. It reads from the serial port and from the PS/2 keyboard.
 Commands: `help`, `about`, `clear`, `echo`, `mem`, `ticks`, `tasks`, `spawn`,
 `vm`, `vtest`, `user`, `ls`, `cat`, `write`, `mkdir`, `rm`, `tree`,
-`net`, `arp`, `ping`, `udp`, `halt`.
+`net`, `arp`, `ping`, `udp`, `events`, `trace`, `log`, `halt`.
 `mem` reports PMM and heap usage. `ticks` shows the PIT tick count.
 `tasks` lists tasks (id, state, ticks, name). `spawn <name>` creates a demo
 task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
@@ -62,7 +65,20 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 - Bad packets or bad checksums are discarded. Without a NIC the kernel boots and `net` reports no NIC.
 - Kernel API: `net_init`, `net_poll`, `net_ping`, `net_udp_send`, `net_udp_recv`, `net_arp_resolve`. No userland socket syscalls yet.
 
-## Future (after Phase 6)
+
+## Telemetry (Phase 7)
+
+- `kernel/src/telemetry.c/.h`: internal event bus.
+- Event: sequence number, PIT tick, type, level (0..3), pid, three int64 args, 48-byte data string.
+- Fixed ring buffer of 256 events (static BSS, no heap/PMM growth).
+- Detail level configurable at runtime (`log level <n>`); default 2. Events above the level are dropped.
+- Event types: BOOT, CMD, TASK_CREATE, TASK_EXIT, TASK_DEAD, SYSCALL, FILE_OPEN/READ/WRITE/REMOVE, NET_RX/TX/ARP/PING/UDP.
+- Emitters: task creation/exit, every syscall, file open/read/write/remove, network ARP/ICMP/UDP send and receive, boot and shell commands.
+- Shell: `events` (last 32), `trace <pid>` (timeline for a pid), `log level <n>`, `log save <path>` (dump to ramfs).
+- `telemetry_save` writes a text dump (one event per line) to a ramfs file.
+- Extending: add an enum value, a name in `telemetry_type_name`, a level in the emitter call, and emit from the relevant code path. No buffer size change needed unless volume grows.
+
+## Future (after Phase 7)
 
 - Persistence / disk driver, richer shell, and more syscalls.
 - Userland sockets, DNS, TCP.
