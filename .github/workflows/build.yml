@@ -19,7 +19,7 @@ jobs:
           sudo apt-get install -y -qq build-essential curl xorriso qemu-system-x86 > /dev/null 2>&1
 
       - name: Build kernel and ISO
-        run: make
+        run: make > /dev/null 2>&1
 
       - name: Boot and prompt test (headless)
         run: |

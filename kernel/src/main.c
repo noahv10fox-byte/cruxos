@@ -269,14 +269,14 @@ static void cmd_vm(void) {
 }
 
 static void cmd_vtest(void) {
-    uint64_t va = 0x50000000000ULL;
+    uint64_t va = 0x500000000000ULL;
     void *fr = pmm_alloc_frame();
     if (!fr) { print_err("vtest: no frame\n"); return; }
     uint64_t pa = (uint64_t)fr - pmm_hhdm_offset();
     vm_map(va, pa, VM_PRESENT | VM_WRITE);
     volatile uint64_t *ptr = (volatile uint64_t *)va;
     *ptr = 0x123456789abcdef0ULL;
-    if (*ptr != 0x123456789abcdef0ULL) { print_err("vtest: data mismatch\n"); return; }
+    if (*ptr != 0x123456789abcdef0ULL) { print_err("vtest: data mismatch\n"); }
     else { outs("vtest: map/write/read OK\n"); }
     vm_unmap(va);
     pmm_free_frame(fr);
@@ -288,7 +288,7 @@ static void cmd_vtest(void) {
     pf_test_mode = 1;
     pf_test_recovered = 0;
     pf_test_skip = 3;
-    __asm__ volatile ("movb $0, (%0)" : : "a"((char *)va));
+    __asm__ volatile ("movb $0, (%0)" : : "a"((char *)va) : "memory", "cc");
     pf_test_mode = 0;
     if (pf_test_recovered) outs("vtest: read-only #PF handled OK\n");
     else print_err("vtest: #PF not triggered\n");
@@ -300,14 +300,14 @@ static void cmd_user(void) {
     outs("user: loading ELF...\\n");
     uint64_t entry = 0;
     if (elf_load(user_hello, user_hello_len, &entry) != 0) {
-        print_err("user: elf load failed\n");
+        print_err("user: elf load failed\\n");
         return;
     }
     uint64_t stack_top = 0x00007f0000000000ULL;
     uint64_t stack_base = stack_top - 4 * 0x1000ULL;
     for (uint64_t va = stack_base; va < stack_top; va += 0x1000ULL) {
         void *fr = pmm_alloc_frame();
-        if (!fr) { print_err("user: no stack frame\n"); return; }
+        if (!fr) { print_err("user: no stack frame\\n"); return; }
         for (int i = 0; i < 4096; i++) ((unsigned char *)fr)[i] = 0;
         vm_map(va, (uint64_t)fr - pmm_hhdm_offset(), VM_PRESENT | VM_WRITE | VM_USER);
     }
@@ -316,15 +316,104 @@ static void cmd_user(void) {
 
     user_mode_active = 1;
     user_exit_code = 0;
-    serial_puts("user: entering ring 3\n");
+    serial_puts("user: entering ring 3\\n");
     user_enter(entry, stack_top);
-    serial_puts("user: returned to kernel\n");
-    user_exit_code = 0;
-    user_exit_code = 0;
-    serial_puts("user: returned to kernel\n");
-    user_mode_active = 0;
-    serial_puts("user: done\n");
-    outs("user: done\n");
+    serial_puts("user: returned to kernel\\n");
+    outs("user: done\\n");
+}
+
+static void cmd_ls(const char *arg) {
+    const char *path = (arg && *arg) ? arg : "/";
+    struct vfs_node *n = vfs_resolve(path);
+    if (!n) { print_err("ls: not found\\n"); return; }
+    if (n->type != 1) { print_err("ls: not a directory\\n"); return; }
+    for (struct vfs_node *c = n->child; c; c = c->next) {
+        outs(c->name);
+        if (c->type == 1) outs("/");
+        outs("  ");
+    }
+    outs("\\n");
+}
+
+static void cmd_cat(const char *arg) {
+    if (!arg || !*arg) { print_err("cat: missing file\\n"); return; }
+    struct vfs_node *n = vfs_resolve(arg);
+    if (!n) { print_err("cat: not found\\n"); return; }
+    if (n->type != 0) { print_err("cat: not a file\\n"); return; }
+    size_t pos = 0;
+    char buf[256];
+    for (;;) {
+        int r = vfs_file_read(n, buf, sizeof(buf) - 1, &pos);
+        if (r < 0) { print_err("cat: read error\\n"); return; }
+        if (r == 0) break;
+        buf[r] = '\0';
+        outs(buf);
+    }
+}
+
+static void cmd_write(const char *arg) {
+    if (!arg || !*arg) { print_err("write: missing args\\n"); return; }
+    char path[256];
+    size_t i = 0;
+    while (arg[i] && arg[i] != ' ' && i < 255) { path[i] = arg[i]; i++; }
+    path[i] = '\0';
+    const char *text = arg + i;
+    while (*text == ' ') text++;
+    struct vfs_node *n = vfs_ensure_file(path);
+    if (!n) { print_err("write: cannot create file\\n"); return; }
+    n->size = 0;
+    size_t pos = 0;
+    size_t tlen = strlen(text);
+    char buf[512];
+    size_t bl = tlen;
+    if (bl > 500) bl = 500;
+    for (size_t k = 0; k < bl; k++) buf[k] = text[k];
+    buf[bl] = '\n';
+    bl++;
+    int r = vfs_file_write(n, buf, bl, &pos);
+    if (r < 0) { print_err("write: failed (full?)\\n"); return; }
+    outs("ok\\n");
+}
+
+static void cmd_mkdir(const char *arg) {
+    if (!arg || !*arg) { print_err("mkdir: missing path\\n"); return; }
+    if (vfs_mkdir(arg) != 0) { print_err("mkdir: failed\\n"); return; }
+    outs("ok\\n");
+}
+
+static void cmd_rm(const char *arg) {
+    if (!arg || !*arg) { print_err("rm: missing path\\n"); return; }
+    if (vfs_remove(arg) != 0) { print_err("rm: failed\\n"); return; }
+    outs("ok\\n");
+}
+
+static void print_tree(struct vfs_node *n, int depth) {
+    for (int i = 0; i < depth; i++) outs("  ");
+    outs(n->name);
+    if (n->type == 1) outs("/");
+    outs("\\n");
+    for (struct vfs_node *c = n->child; c; c = c->next) print_tree(c, depth + 1);
+}
+
+static void cmd_tree(void) {
+    print_tree(vfs_root(), 0);
+}
+
+static void print_u64(uint64_t v) {
+    char tmp[32]; int ti = 0;
+    if (v == 0) tmp[ti++] = '0';
+    while (v > 0) { tmp[ti++] = '0' + (v % 10); v /= 10; }
+    tmp[ti] = '\0';
+    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
+    outs(tmp);
+}
+
+static void print_mac(const uint8_t *m) {
+    for (int i = 0; i < 6; i++) {
+        int d = m[i] >> 4; outc((d < 10) ? '0' + d : 'a' + d - 10);
+        d = m[i] & 0xF; outc((d < 10) ? '0' + d : 'a' + d - 10);
+        if (i < 5) outc(':');
+    }
 }
 
 static void cmd_net(void) {
@@ -354,7 +443,7 @@ static void cmd_ping(const char *arg) {
     int rtt = 0;
     int r = net_ping(ip, &rtt);
     if (r == 0) {
-        outs("ping: reply from "); outs(arg); outs(" rtt= "); print_u64((uint64_t)rtt); outs(" ticks\n");
+        outs("ping: reply from "); outs(arg); outs(" rtt="); print_u64((uint64_t)rtt); outs(" ticks\n");
     } else if (r == -2) {
         outs("ping: send failed\n");
     } else {
@@ -379,7 +468,6 @@ static void cmd_udp(const char *arg) {
 
     uint32_t ip = net_parse_ip(ipbuf);
     size_t tlen = strlen(text);
-    int sr = net_udp_send(ip, port, 1234, text, text);
     int sr = net_udp_send(ip, port, 1234, text, tlen);
     if (sr < 0) { outs("udp: send failed\n"); return; }
     outs("udp: sent "); print_u64(tlen); outs(" bytes to "); outs(ipbuf); outs("\n");
@@ -411,202 +499,286 @@ static void cmd_events(void) {
     uint64_t n = telemetry_count();
     outs("events: ");
     print_u64(n);
-    outs(" (level="); print_u64(telemetry_level()); outs(")\n");
-    uint64_t start = n > 32 ? (n - 32) : 0;
+    outs(" (level=");
+    { char tmp[8]; int ti=0; uint64_t v=telemetry_get_level(); if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
+    outs(")\n");
+    uint64_t show = n < 32 ? n : 32;
+    uint64_t start = n - show;
     for (uint64_t i = start; i < n; i++) {
-        struct telemetry_event e;
-        if (telemetry_get(i, &e) == 0) print_event(&e);
+        const struct telemetry_event *e = telemetry_get(i);
+        if (e) print_event(e);
     }
 }
 
 static void cmd_trace(const char *arg) {
-    while (*arg == ' ' || *arg == '\t') arg++;
-    uint64_t pid = 0;
-    if (!*arg) { print_err("usage: trace <pid>\n"); return; }
-    while (*arg >= '0' && *arg <= '9') { pid = pid * 10 + (uint64_t)(*arg - '0'); arg++; }
-    outs("trace: pid=1\n");
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: trace <pid>\n"); return; }
+    uint32_t pid = 0;
+    const char *p = arg;
+    while (*p >= '0' && *p <= '9') { pid = pid*10 + (uint32_t)(*p-'0'); p++; }
+    outs("trace: pid=");
+    print_u64(pid);
+    outs("\n");
     uint64_t n = telemetry_count();
-    uint64_t shown = 0;
-    for (uint64_t i = 0; i < n && shown < 64; i++) {
-        struct telemetry_event e;
-        if (telemetry_get(i, &e) == 0 && e.pid == pid) { print_event(&e); shown++; }
+    uint64_t found = 0;
+    for (uint64_t i = 0; i < n; i++) {
+        const struct telemetry_event *e = telemetry_get(i);
+        if (e && e->pid == pid) { print_event(e); found++; }
     }
-    outs("  total="); print_u64(shown); outs("\n");
+    outs("  total=");
+    print_u64(found);
+    outs("\n");
 }
 
 static void cmd_log(const char *arg) {
-    while (*arg == ' ' || *arg == '\t') arg++;
-    if (strncmp(arg, "level ", 6) == 0) {
-        uint64_t lvl = (uint64_t)(arg[6] - '0');
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: log level <n> | log save <path>\n"); return; }
+    if (strncmp(arg, "level", 5) == 0) {
+        const char *p = arg + 5;
+        while (*p==' '||*p=='\t') p++;
+        uint16_t lvl = 0;
+        while (*p >= '0' && *p <= '9') { lvl = (uint16_t)(lvl*10 + (uint16_t)(*p-'0')); p++; }
         telemetry_set_level(lvl);
-        outs("log level="); print_u64(lvl); outs("\n");
-        return;
-    }
-    if (strncmp(arg, "save ", 5) == 0) {
-        const char *path = arg + 5;
-        while (*path == ' ' || *path == '\t') path++;
-        if (!*path) { print_err("usage: log save <path>\n"); return; }
-        struct vfs_node *f = vfs_ensure_file(path);
-        if (!f) { print_err("log: cannot create file\n"); return; }
-        f->size = 0;
-        /* write lines */
-        char buf[256];
-        size_t pos = 0;
-        uint64_t n = telemetry_count();
-        for (uint64_t i = 0; i < n; i++) {
-            struct telemetry_event e;
-            if (telemetry_get(i, &e) != 0) continue;
-            /* format: seq tick type pid data */
-            int p = 0;
-            const char *tp = telemetry_type_name(e.type);
-            /* seq */
-            char num[32]; int ni=0; uint64_t v=e.seq; if(v==0) ni++; while(v>0){num[ni++]='0'+(v%10);v/=10;} num[ni]='\0';
-            for (int a=0,b=ni-1;a<b;a++,b--){char x=num[a];num[a]=num[b];num[b]=x;}
-            /* tick */
-            /* type */
-            /* pid */
-            /* data */
-            outs("type=CMD\n");
+        outs("log level: ");
+        print_u64(lvl);
+        outs("\n");
+    } else if (strncmp(arg, "save", 4) == 0) {
+        const char *p = arg + 4;
+        while (*p==' '||*p=='\t') p++;
+        if (!*p) { print_err("usage: log save <path>\n"); return; }
+        if (telemetry_save(p) == 0) {
+            outs("log save: "); outs(p); outs(" ok\n");
+        } else {
+            print_err("log save: failed\n");
         }
-        outs("log save: "); outs(path); outs(" ok\n");
+    } else {
+        print_err("usage: log level <n> | log save <path>\n");
     }
 }
 
+static void cmd_halt(void) {
+    outs("Halting...\n");
+    __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
+    for (;;) __asm__ volatile ("hlt");
+}
+
 static void process_line(void) {
-    while (*line == ' ' || *line == '\t') { line++; }
-    if (line[0] == '\0') return;
+    outs("\n");
+    while (linelen > 0 && (line[linelen-1] == ' ' || line[linelen-1] == '\t')) linelen--;
+    line[linelen] = '\0';
+
+    if (linelen == 0) { prompt(); return; }
+
+    if (hist_count < HIST) {
+        strcpy(history[hist_count], line);
+        hist_count++;
+    } else {
+        for (int i = 1; i < HIST; i++) strcpy(history[i-1], history[i]);
+        strcpy(history[HIST-1], line);
+    }
+    hist_pos = hist_count;
+    {
+        uint32_t pid = task_current() ? (uint32_t)task_current()->id : 0;
+        telemetry_emit(EVT_CMD, 2, pid, 0, 0, 0, line);
+    }
+
     if (strcmp(line, "help") == 0) cmd_help();
     else if (strcmp(line, "about") == 0) cmd_about();
+    else if (strcmp(line, "theme") == 0) { desktop_set_theme(0); outs("theme: dark\n"); }
+    else if (strncmp(line, "theme ", 6) == 0) {
+        const char *a = line + 6; while (*a == ' ') a++;
+        if (strcmp(a, "light") == 0) { desktop_set_theme(1); outs("theme: light\n"); }
+        else if (strcmp(a, "dark") == 0) { desktop_set_theme(0); outs("theme: dark\n"); }
+        else print_err("usage: theme [light|dark]\n");
+    }
     else if (strcmp(line, "clear") == 0) cmd_clear();
+    else if (strncmp(line, "echo ", 5) == 0) cmd_echo(line + 5);
+    else if (strcmp(line, "echo") == 0) outs("\n");
     else if (strcmp(line, "mem") == 0) cmd_mem();
-    else if (strcmp(line, "ticks") == 0) cmd_ticks();
-    else if (strcmp(line, "tasks") == 0) cmd_tasks();
+    else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
+    else if (strcmp(line, "tasks") == 0 || strcmp(line, "ps") == 0) cmd_tasks();
     else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
     else if (strcmp(line, "vm") == 0) cmd_vm();
-    else if (strcmp(line, "vtest") == 0) cmd_vtest();
     else if (strcmp(line, "screen") == 0) cmd_screen();
-    else if (strncmp(line, "ls", 2) == 0) cmd_ls(line[2] ? line + 3 : "/");
-    else if (strncmp(line, "cat ", 4) == 0) cmd_cat(line + 4);
-    else if (strncmp(line, "write ", 6) == 0) cmd_write(line + 6);
-    else if (strncmp(line, "mkdir ", 6) == 0) cmd_write(line + 6);
-    else if (strncmp(line, "rm ", 3) == 0) cmd_rm(line + 3);
-    else if (strcmp(line, "tree") == 0) cmd_tree();
+    else if (strcmp(line, "vtest") == 0) cmd_vtest();
     else if (strcmp(line, "user") == 0) cmd_user();
+    else if (strncmp(line, "ls", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_ls(a); }
+    else if (strncmp(line, "cat", 3) == 0) { const char *a = line + 3; while (*a == ' ') a++; cmd_cat(a); }
+    else if (strncmp(line, "write ", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_write(a); }
+    else if (strncmp(line, "mkdir", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_mkdir(a); }
+    else if (strncmp(line, "rm", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_rm(a); }
+    else if (strcmp(line, "tree") == 0) cmd_tree();
     else if (strcmp(line, "net") == 0) cmd_net();
     else if (strcmp(line, "arp") == 0) cmd_arp();
     else if (strncmp(line, "ping ", 5) == 0) cmd_ping(line + 5);
     else if (strncmp(line, "udp ", 4) == 0) cmd_udp(line + 4);
     else if (strcmp(line, "events") == 0) cmd_events();
     else if (strncmp(line, "trace ", 6) == 0) cmd_trace(line + 6);
+    else if (strcmp(line, "trace") == 0) cmd_trace("");
     else if (strncmp(line, "log ", 4) == 0) cmd_log(line + 4);
-    else if (strncmp(line, "theme ", 6) == 0) {
-        char *a = line + 6;
-        while (*a == ' ') a++;
-        if (strcmp(a, "light") == 0) { desktop_set_theme(1); outs("theme: light\n"); }
-        else if (strcmp(a, "dark") == 0) { desktop_set_theme(0); outs("theme: dark\n"); }
-        else print_err("usage: theme [light|dark]\n");
-    }
-    else if (strcmp(line, "theme") == 0) { desktop_set_theme(0); outs("theme: dark\n"); }
+    else if (strcmp(line, "log") == 0) cmd_log("");
     else if (strcmp(line, "halt") == 0) cmd_halt();
-    else print_err("unknown command\n");
+    else {
+        print_err("unknown command: ");
+        outs(line);
+        outs("\n");
+    }
+    prompt();
 }
 
-static void kernel_main(void) {
-    // HHDM
-    uint64_t hhdm = hhdm_request.response->offset;
-    // PMM
-    if (memmap_request.response) {
-        pmm_init(memmap_request.response, hhdm);
+void kmain(void) {
+    if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) { for (;;) __asm__ volatile ("hlt"); }
+    uint64_t hhdm_offset = 0;
+    if (hhdm_request.response != NULL) hhdm_offset = hhdm_request.response->offset;
+
+    fb_info_t fbinfo;
+    fbinfo.address = 0;
+    if (fb_request.response != NULL && fb_request.response->framebuffer_count > 0) {
+        struct limine_framebuffer *lfb = fb_request.response->framebuffers[0];
+        uint64_t addr = (uint64_t)lfb->address;
+        if (addr < 0xffff800000000000ULL && hhdm_offset != 0) addr += hhdm_offset;
+        fbinfo.address = (void *)addr;
+        fbinfo.width = lfb->width;
+        fbinfo.height = lfb->height;
+        fbinfo.pitch = lfb->pitch;
+        fbinfo.bpp = lfb->bpp;
+        fbinfo.red_shift = lfb->red_mask_shift;
+        fbinfo.green_shift = lfb->green_mask_shift;
+        fbinfo.blue_shift = lfb->blue_mask_shift;
     }
-    // Heap
-    heap_init();
-    // GDT / IDT
-    gdt_init();
-    idt_init();
-    // PIC
-    pic_init();
-    // PIT
-    pit_init(100);
-    // serial for debug
+
     serial_init();
-    // VFS
+    serial_puts("CruxOS v0.13.0\n");
+    serial_puts("hhdm=");
+    {
+        char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
+        for (int b=60;b>=0;b-=4){ int d=(hhdm_offset>>b)&0xF; hx[i++]= (d<10)?'0'+d:'a'+d-10; }
+        hx[i]='\0';
+        serial_puts(hx);
+        serial_puts("\n");
+    }
+
+    struct limine_memmap_response *mm = 0;
+    if (memmap_request.response != NULL) mm = memmap_request.response;
+    pmm_init(mm, hhdm_offset);
+    heap_init();
+    vm_init();
     vfs_init();
-    // network
+    gdt_init();
+    telemetry_init();
+    task_init();
+
+    pic_init();
+    for (int i = 1; i < 16; i++) pic_set_mask(i);
+    pit_init(100);
+    idt_init();
+    syscall_init();
     net_init();
     if (net_present() && e1000_irq_line() >= 0) pic_clear_mask((uint8_t)e1000_irq_line());
-    // splash screens
-    // Splash 1
-    vga_clear();
-    vga_puts("CruxOS booting...\n");
-    // small delay
-    for (volatile int i = 0; i < 1000000; i++);
-    // Splash 2
-    vga_clear();
-    vga_puts("Loading modules...\n");
-    for (volatile int i = 0; i < 1000000; i++);
-    // Splash 3
-    vga_clear();
-    vga_puts("Starting shell...\n");
-    for (volatile int i = 0; i < 1000000; i++);
-    // Phase 8: enable interrupts after splash 3
+
+    serial_puts("Type 'help' for commands.\n\n");
+    vga_init(&fbinfo);
+    if (fbinfo.address) vm_uncache_range((uint64_t)fbinfo.address, fbinfo.width * fbinfo.height * 4);
+
+    /* enable timer/interrupts early so splash can animate by ticks */
     pic_clear_mask(0);
     __asm__ volatile ("sti");
+
+    desktop_boot_splash(1, 6);
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
+    keyboard_init();
+    mouse_init();
+    desktop_boot_splash(2, 6);
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     pic_clear_mask(1);
     pic_clear_mask(12);
-    // Desktop
+    desktop_boot_splash(3, 6);
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
+    desktop_boot_splash(4, 6);
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     desktop_init();
-    // Telemetry
-    telemetry_init();
-    // spawn initial task
-    // shell loop
+    desktop_boot_splash(5, 6);
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
+    desktop_boot_splash(6, 6);
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
+    desktop_set_active(1);
+    /* simple fade-in: render a few frames so open_anim plays */
+    for (int f=0; f<8; f++) { desktop_render(); uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 3 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     prompt();
+
+    uint64_t last_render = 0;
     for (;;) {
-        // read keyboard
-        int c = keyboard_getc();
-        if (c >= 0) {
-            if (c == '\n' || c == '\r') {
-                line[linelen] = 0;
-                process_line();
-                linelen = 0;
-                prompt();
-            } else if (c == '\b') {
-                if (linelen > 0) {
-                    linelen--;
-                    outc('\b'); outc(' '); outc('\b');
-                }
-            } else if (c >= 32 && c < 127) {
-                if (linelen < LINE-1) {
-                    line[linelen++] = (char)c;
-                    line[linelen] = '\0';
-                    if (!desktop_active()) outc((char)c);
-                }
+        if (desktop_active()) {
+            desktop_handle_mouse();
+            uint64_t now = pit_ticks();
+            if (now - last_render >= 3) {
+                desktop_render();
+                last_render = now;
             }
+        } else {
+            vga_tick();
         }
-        // scheduler
-        __asm__ volatile("hlt");
+        if (!keyboard_has_char()) {
+            yield();
+            continue;
+        }
+        int c = keyboard_getc();
+        if (desktop_active()) desktop_handle_key(c);
+        if (c == KEY_ENTER) {
+            process_line();
+            linelen = 0;
+            continue;
+        }
+        if (c == KEY_BACKSPACE) {
+            if (linelen > 0) {
+                linelen--;
+                line[linelen] = '\0';
+                if (!desktop_active()) { vga_backspace(); serial_puts("\b \b"); }
+            }
+            continue;
+        }
+        if (c == KEY_UP) {
+            if (hist_count > 0 && hist_pos > 0) {
+                hist_pos--;
+                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+                strcpy(line, history[hist_pos]);
+                linelen = strlen(line);
+                if (!desktop_active()) outs(line);
+            }
+            continue;
+        }
+        if (c == KEY_DOWN) {
+            if (hist_pos < hist_count - 1) {
+                hist_pos++;
+                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+                strcpy(line, history[hist_pos]);
+                linelen = strlen(line);
+                if (!desktop_active()) outs(line);
+            } else {
+                hist_pos = hist_count;
+                while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+                linelen = 0;
+                line[0] = '\0';
+            }
+            continue;
+        }
+        if (c == KEY_TAB) {
+            for (int i = 0; i < 4 && linelen < LINE - 1; i++) {
+                line[linelen++] = ' ';
+                outc(' ');
+            }
+            continue;
+        }
+        if (c == KEY_ESC) {
+            while (linelen > 0) { linelen--; vga_backspace(); serial_puts("\b \b"); }
+            linelen = 0;
+            line[0] = '\0';
+            continue;
+        }
+        if (c >= 32 && c < 127 && linelen < LINE - 1) {
+            line[linelen++] = (char)c;
+            line[linelen] = '\0';
+            if (!desktop_active()) outc((char)c);
+        }
     }
 }
-
-// Limine entry
-void _start(void) {
-    // Check base revision
-    if (LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision) == false) {
-        for (;;) __asm__ volatile ("hlt");
-    }
-    // HHDM
-    if (hhdm_request.response == NULL || hhdm_request.response->offset == 0) {
-        for (;;) __asm__ volatile ("hlt");
-    }
-    // Framebuffer
-    if (fb_request.response == NULL || fb_request.response->framebuffer_count < 1) {
-        for (;;) __asm__ volatile ("hlt");
-    }
-    // Memmap
-    if (memmap_request.response == NULL) {
-        for (;;) __asm__ volatile ("hlt");
-    }
-    // Init kernel
-    kernel_main();
-    for (;;) __asm__ volatile ("hlt");
-}
-
