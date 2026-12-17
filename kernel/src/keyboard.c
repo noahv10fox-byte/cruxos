@@ -1,4 +1,5 @@
 #include "keyboard.h"
+#include "mouse.h"
 #include <stdint.h>
 
 static inline uint8_t inb(uint16_t p){ uint8_t r; __asm__ volatile("inb %1,%0":"=a"(r):"Nd"(p)); return r; }
@@ -59,13 +60,15 @@ void keyboard_on_scancode(uint8_t sc) {
 }
 
 int keyboard_has_char(void) {
-    /* Fallback poll for early boot / when IRQ not masked in: read if data present */
-    if ((inb(0x64) & 1)) {
-        /* only consume if it's from keyboard (bit 5 clear = keyboard in status) */
+    /* Fallback poll: drain controller output so mouse bytes do not block keyboard. */
+    for (int i = 0; i < 32; i++) {
         uint8_t st = inb(0x64);
-        if ((st & 0x01) && !(st & 0x20)) {
-            uint8_t sc = inb(0x60);
-            keyboard_on_scancode(sc);
+        if (!(st & 0x01)) break;
+        uint8_t b = inb(0x60);
+        if (st & 0x20) {
+            mouse_on_byte(b);
+        } else {
+            keyboard_on_scancode(b);
         }
     }
     return head != tail;
