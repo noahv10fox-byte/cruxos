@@ -74,7 +74,8 @@ static int new_window(const char *title, int x, int y, int w, int h, int app) {
 
 void desktop_init(void) {
     W = (int)vga_width(); H = (int)vga_height();
-    if (W==0) W=1024; if (H==0) H=768;
+    if (W==0) W=1024;
+    if (H==0) H=768;
     mouse_set_bounds(W, H);
     mouse_x = W/2; mouse_y = H/2;
     for (int r=0;r<TROWS;r++) for(int c=0;c<TCOLS;c++) term_grid[r][c]=' ';
@@ -87,7 +88,8 @@ void desktop_init(void) {
 
 void desktop_boot_splash(int step, int total) {
     W = (int)vga_width(); H = (int)vga_height();
-    if (W==0) W=1024; if (H==0) H=768;
+    if (W==0) W=1024;
+    if (H==0) H=768;
     for (int y=0;y<H;y++) {
         uint32_t c = 0x0a0f1f + (y*0x000010);
         for (int x=0;x<W;x++) vga_put_px(x,y,c);
@@ -112,7 +114,8 @@ void desktop_set_active(int v) { desktop_on = v; if (v) desktop_render(); }
 
 void desktop_render(void) {
     W = (int)vga_width(); H = (int)vga_height();
-    if (W==0) W=1024; if (H==0) H=768;
+    if (W==0) W=1024;
+    if (H==0) H=768;
     for (int y=0;y<H;y++){
         uint32_t col = desktop_theme ? (0xf1f5f9 - (y/20)*0x000101) : (0x0b1220 + (y*0x000010));
         for (int x=0;x<W;x++) vga_put_px(x,y,col);
