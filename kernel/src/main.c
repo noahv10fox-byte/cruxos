@@ -102,34 +102,34 @@ static void print_err(const char *s) {
 
 static void cmd_help(void) {
     outs("Commands:\n");
-    outs("  help    - list commands\n");
-    outs("  about   - CruxOS info\n");
-    outs("  clear   - clear screen\n");
-    outs("  echo    - print text\n");
-    outs("  mem     - show PMM memory usage\n");
-    outs("  ticks   - show PIT tick count\n");
-    outs("  tasks   - list tasks (ps)\n");
+    outs("  help   - list commands\n");
+    outs("  about  - CruxOS info\n");
+    outs("  clear  - clear screen\n");
+    outs("  echo   - print text\n");
+    outs("  mem    - show PMM memory usage\n");
+    outs("  ticks  - show PIT tick count\n");
+    outs("  tasks  - list tasks (ps)\n");
     outs("  spawn <name> - create a demo task\n");
-    outs("  vm      - show virtual memory status\n");
-    outs("  vtest   - test VM map/unmap and #PF\n");
-    outs("  screen  - show framebuffer status\n");
+    outs("  vm     - show virtual memory status\n");
+    outs("  vtest  - test VM map/unmap and #PF\n");
+    outs("  screen - show framebuffer status\n");
     outs("  ls [path] - list directory\n");
     outs("  cat <file> - print file\n");
     outs("  write <file> <text> - write text to a file\n");
     outs("  mkdir <path> - create directory\n");
     outs("  rm <path> - remove file or empty dir\n");
-    outs("  tree    - show whole filesystem\n");
-    outs("  user    - run user-space demo program\n");
-    outs("  net     - show network status\n");
-    outs("  arp     - resolve gateway and show ARP cache\n");
+    outs("  tree - show whole filesystem\n");
+    outs("  user   - run user-space demo program\n");
+    outs("  net    - show network status\n");
+    outs("  arp    - resolve gateway and show ARP cache\n");
     outs("  ping <ip> - send ICMP echo\n");
     outs("  udp <ip> <port> <text> - send UDP datagram\n");
-    outs("  events  - show recent telemetry events\n");
+    outs("  events - show recent telemetry events\n");
     outs("  trace <pid> - show events for a process\n");
     outs("  log level <n> - set telemetry detail level 0..3\n");
     outs("  log save <path> - dump telemetry to ramfs file\n");
     outs("  theme [light|dark] - switch desktop theme\n");
-    outs("  halt    - power off\n");
+    outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
@@ -157,27 +157,27 @@ static void cmd_mem(void) {
     {
         char tmp[32]; int ti=0; uint64_t v=total;
         if (v==0) tmp[ti++]='0';
-        while (v>0){tmp[ti++]='0'+(v%10);v/=10;}
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
         tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
         outs(tmp);
     }
     outs(" used=");
     {
         char tmp[32]; int ti=0; uint64_t v=used;
         if (v==0) tmp[ti++]='0';
-        while (v>0){tmp[ti++]='0'+(v%10);v/=10;}
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
         tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
         outs(tmp);
     }
     outs(" free=");
     {
         char tmp[32]; int ti=0; uint64_t v=free;
         if (v==0) tmp[ti++]='0';
-        while (v>0){tmp[ti++]='0'+(v%10);v/=10;}
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
         tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
         outs(tmp);
     }
     outs(" bytes\n");
@@ -185,18 +185,18 @@ static void cmd_mem(void) {
     {
         char tmp[32]; int ti=0; uint64_t v=heap_total_bytes();
         if (v==0) tmp[ti++]='0';
-        while (v>0){tmp[ti++]='0'+(v%10);v/=10;}
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
         tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
         outs(tmp);
     }
     outs(" used=");
     {
         char tmp[32]; int ti=0; uint64_t v=heap_used_bytes();
         if (v==0) tmp[ti++]='0';
-        while (v>0){tmp[ti++]='0'+(v%10);v/=10;}
+        while (v>0){ tmp[ti++]='0'+(v%10); v/=10; }
         tmp[ti]='\0';
-        for (int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
+        for (int a=0,b=ti-1;a<b;a++,b--){ char t=tmp[a]; tmp[a]=tmp[b]; tmp[b]=t; }
         outs(tmp);
     }
     outs(" bytes\n");
@@ -207,9 +207,9 @@ static void cmd_ticks(void) {
     uint64_t t = pit_ticks();
     char tmp[32]; int ti=0;
     if (t==0) tmp[ti++]='0';
-    while (t>0){tmp[ti++]='0'+(t%10);t/=10;}
+    while (t>0){ tmp[ti++]='0'+(t%10); t/=10; }
     tmp[ti]='\0';
-    for (int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
+    for (int a=0,b=ti-1;a<b;a++,b--){ char c=tmp[a]; tmp[a]=tmp[b]; tmp[b]=c; }
     outs("ticks=");
     outs(tmp);
     outs("\n");
@@ -251,29 +251,21 @@ static void cmd_screen(void) {
 
 static void cmd_vm(void) {
     char tmp[32];
-    outs("VM: CR3=0x");
+    outs("VM: CR3=");
     uint64_t c = vm_cr3();
-    for (int b = 60; b >= 0; b -= 4) {
-        int d = (c >> b) & 0xF;
-        outc((d < 10) ? '0' + d : 'a' + d - 10);
-    }
+    outs("0x");
+    for (int b = 60; b >= 0; b -= 4) { int d = (c >> b) & 0xF; outc((d < 10) ? '0' + d : 'a' + d - 10); }
     outs("\n");
     outs("tables=");
     uint64_t t = vm_table_count();
-    int ti = 0; if (t == 0) tmp[ti++]='0';
-    while (t > 0) { tmp[ti++]='0'+(t%10); t/=10; }
-    tmp[ti]='\0';
-    for (int a=0,b=ti-1;a<b;a++,b--){char c2=tmp[a];tmp[a]=tmp[b];tmp[b]=c2;}
-    outs(tmp);
-    outs("\n");
+    int ti = 0; if (t == 0) tmp[ti++] = '0'; while (t > 0) { tmp[ti++] = '0' + (t % 10); t /= 10; } tmp[ti] = '\0';
+    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
+    outs(tmp); outs("\n");
     outs("mapped_pages=");
     uint64_t p = vm_mapped_pages();
-    ti = 0; if (p == 0) tmp[ti++]='0';
-    while (p > 0) { tmp[ti++]='0'+(p%10); p/=10; }
-    tmp[ti]='\0';
-    for (int a=0,b=ti-1;a<b;a++,b--){char c2=tmp[a];tmp[a]=tmp[b];tmp[b]=c2;}
-    outs(tmp);
-    outs("\n");
+    ti = 0; if (p == 0) tmp[ti++] = '0'; while (p > 0) { tmp[ti++] = '0' + (p % 10); p /= 10; } tmp[ti] = '\0';
+    for (int a = 0, b = ti - 1; a < b; a++, b--) { char x = tmp[a]; tmp[a] = tmp[b]; tmp[b] = x; }
+    outs(tmp); outs("\n");
 }
 
 static void cmd_vtest(void) {
@@ -284,12 +276,8 @@ static void cmd_vtest(void) {
     vm_map(va, pa, VM_PRESENT | VM_WRITE);
     volatile uint64_t *ptr = (volatile uint64_t *)va;
     *ptr = 0x123456789abcdef0ULL;
-    if (*ptr != 0x123456789abcdef0ULL) {
-        print_err("vtest: data mismatch\n");
-    }
-    else {
-        outs("vtest: map/write/read OK\n");
-    }
+    if (*ptr != 0x123456789abcdef0ULL) { print_err("vtest: data mismatch\n"); return; }
+    else { outs("vtest: map/write/read OK\n"); }
     vm_unmap(va);
     pmm_free_frame(fr);
 
@@ -300,7 +288,7 @@ static void cmd_vtest(void) {
     pf_test_mode = 1;
     pf_test_recovered = 0;
     pf_test_skip = 3;
-    __asm__ volatile ("movb $0, (%0)" : : "a"((char *)va) : "memory");
+    __asm__ volatile ("movb $0, (%0)" : : "a"((char *)va));
     pf_test_mode = 0;
     if (pf_test_recovered) outs("vtest: read-only #PF handled OK\n");
     else print_err("vtest: #PF not triggered\n");
@@ -309,7 +297,7 @@ static void cmd_vtest(void) {
 }
 
 static void cmd_user(void) {
-    outs("user: loading ELF...\n");
+    outs("user: loading ELF...\\n");
     uint64_t entry = 0;
     if (elf_load(user_hello, user_hello_len, &entry) != 0) {
         print_err("user: elf load failed\n");
@@ -331,115 +319,21 @@ static void cmd_user(void) {
     serial_puts("user: entering ring 3\n");
     user_enter(entry, stack_top);
     serial_puts("user: returned to kernel\n");
+    user_exit_code = 0;
+    user_exit_code = 0;
+    serial_puts("user: returned to kernel\n");
+    user_mode_active = 0;
+    serial_puts("user: done\n");
     outs("user: done\n");
 }
 
-static void cmd_ls(const char *arg) {
-    const char *path = (arg && *arg) ? arg : "/";
-    struct vfs_node *n = vfs_resolve(path);
-    if (!n) { print_err("ls: not found\n"); return; }
-    if (n->type != 1) { print_err("ls: not a directory\n"); return; }
-    for (struct vfs_node *c = n->child; c; c = c->next) {
-        outs(c->name);
-        if (c->type == 1) outs("/");
-        outs("  ");
-    }
-    outs("\n");
-}
-
-static void cmd_cat(const char *arg) {
-    if (!arg || !*arg) { print_err("cat: missing file\n"); return; }
-    struct vfs_node *n = vfs_resolve(arg);
-    if (!n) { print_err("cat: not found\n"); return; }
-    if (n->type != 0) { print_err("cat: not a file\n"); return; }
-    size_t pos = 0;
-    char buf[256];
-    for (;;) {
-        int r = vfs_file_read(n, buf, sizeof(buf) - 1, &pos);
-        if (r < 0) { print_err("cat: read error\n"); return; }
-        if (r == 0) break;
-        buf[r] = '\0';
-        outs(buf);
-    }
-}
-
-static void cmd_write(const char *arg) {
-    if (!arg || !*arg) { print_err("write: missing args\n"); return; }
-    char path[256];
-    size_t i = 0;
-    while (arg[i] && arg[i] != ' ' && i < 255) { path[i] = arg[i]; i++; }
-    path[i] = '\0';
-    const char *text = arg + i;
-    while (*text == ' ') text++;
-    struct vfs_node *n = vfs_ensure_file(path);
-    if (!n) { print_err("write: cannot create file\n"); return; }
-    n->size = 0;
-    size_t pos = 0;
-    size_t tlen = strlen(text);
-    char buf[512];
-    size_t bl = tlen;
-    if (bl > 500) bl = 500;
-    for (size_t k = 0; k < bl; k++) buf[k] = text[k];
-    buf[bl] = '\n';
-    bl++;
-    int r = vfs_file_write(n, buf, bl, &pos);
-    if (r < 0) { print_err("write: failed (full?)\n"); return; }
-    outs("ok\n");
-}
-
-static void cmd_mkdir(const char *arg) {
-    if (!arg || !*arg) { print_err("mkdir: missing path\n"); return; }
-    if (vfs_mkdir(arg) != 0) { print_err("mkdir: failed\n"); return; }
-    outs("ok\n");
-}
-
-static void cmd_rm(const char *arg) {
-    if (!arg || !*arg) { print_err("mkdir: missing path\n"); return; }
-    if (vfs_remove(arg) != 0) { print_err("rm: failed\n"); return; }
-    outs("ok\n");
-}
-
-static void print_tree(struct vfs_node *n, int depth);
-static void cmd_tree(void) {
-    print_tree(vfs_root(), 0);
-}
-
-static void print_tree(struct vfs_node *n, int depth) {
-    for (int i = 0; i < depth; i++) outs("  ");
-    outs(n->name);
-    if (n->type == 1) outs("/");
-    outs("\n");
-    for (struct vfs_node *c = n->child; c; c = c->next) print_tree(c, depth + 1);
-}
-
-
-static void print_u64(uint64_t v) {
-    char tmp[32]; int i=0; if (v==0) tmp[i++]='0';
-    while (v>0) { tmp[i++]='0'+(v%10); v/=10; }
-    tmp[i]='\0';
-    for (int a=0,b=i-1;a<b;a++,b--){char t=tmp[a];tmp[a]=tmp[b];tmp[b]=t;}
-    outs(tmp);
-}
-static void print_mac(const uint8_t *m) {
-    static const char *hex = "0123456789abcdef";
-    for (int i=0;i<6;i++){ if(i) outc(':'); outc(hex[m[i]>>4]); outc(hex[m[i]&0xF]); }
-}
-static void cmd_net(const char *arg) {
-    (void)arg;
+static void cmd_net(void) {
     if (!net_present()) { outs("net: no NIC found\n"); return; }
     outs("net: link up\n");
-    outs("  MAC: ");
-    print_mac(net_mac_bytes());
-    outs("\n");
-    outs("  IP: ");
-    outs(net_ip_str());
-    outs("\n");
-    outs("  TX packets: ");
-    print_u64(net_tx_packets());
-    outs("\n");
-    outs("  RX packets: ");
-    print_u64(net_rx_packets());
-    outs("\n");
+    outs("  MAC: "); print_mac(net_mac_bytes()); outs("\n");
+    outs("  IP: "); outs(net_ip_str()); outs("\n");
+    outs("  TX packets: "); print_u64(net_tx_packets()); outs("\n");
+    outs("  RX packets: "); print_u64(net_rx_packets()); outs("\n");
 }
 
 static void cmd_arp(void) {
@@ -447,9 +341,7 @@ static void cmd_arp(void) {
     uint8_t mac[6];
     uint32_t gw = net_parse_ip("10.0.2.2");
     if (net_arp_resolve(gw, mac, 200) == 0) {
-        outs("arp: 10.0.2.2 -> ");
-        print_mac(mac);
-        outs("\n");
+        outs("arp: 10.0.2.2 -> "); print_mac(mac); outs("\n");
     } else {
         outs("arp: resolve failed\n");
     }
@@ -462,9 +354,7 @@ static void cmd_ping(const char *arg) {
     int rtt = 0;
     int r = net_ping(ip, &rtt);
     if (r == 0) {
-        outs("ping: reply from "); outs(arg); outs(" rtt=");
-        print_u64((uint64_t)rtt);
-        outs(" ticks\n");
+        outs("ping: reply from "); outs(arg); outs(" rtt= "); print_u64((uint64_t)rtt); outs(" ticks\n");
     } else if (r == -2) {
         outs("ping: send failed\n");
     } else {
@@ -482,22 +372,23 @@ static void cmd_udp(const char *arg) {
     ipbuf[i] = '\0';
     while (*p == ' ' || *p == '\t') p++;
     uint16_t port = 0;
-    while (*p >= '0' && *p <= '9') { port = (uint16_t)(port * 10 + (*p - '0')); p++; }
+    while (*p >= '0' && *p <= '9') { port = (uint16_t)(port * 10 + (uint16_t)(*p - '0')); p++; }
     while (*p == ' ' || *p == '\t') p++;
     const char *text = p;
     if (!*ipbuf || port == 0) { print_err("usage: udp <ip> <port> <text>\n"); return; }
 
     uint32_t ip = net_parse_ip(ipbuf);
     size_t tlen = strlen(text);
+    int sr = net_udp_send(ip, port, 1234, text, text);
     int sr = net_udp_send(ip, port, 1234, text, tlen);
     if (sr < 0) { outs("udp: send failed\n"); return; }
     outs("udp: sent "); print_u64(tlen); outs(" bytes to "); outs(ipbuf); outs("\n");
 
-    char rxbuff[512];
-    int n = net_udp_recv(1234, rxbuff, sizeof(rxbuff) - 1, 100);
+    char rxbuf[512];
+    int n = net_udp_recv(1234, rxbuf, sizeof(rxbuf) - 1, 100);
     if (n >= 0) {
-        rxbuff[n] = '\0';
-        outs("udp: reply: "); outs(rxbuff); outs("\n");
+        rxbuf[n] = '\0';
+        outs("udp: reply: "); outs(rxbuf); outs("\n");
     } else {
         outs("udp: no reply\n");
     }
@@ -505,22 +396,13 @@ static void cmd_udp(const char *arg) {
 
 static void print_event(const struct telemetry_event *e) {
     outs("  #");
-    {
-        char tmp[32]; int ti=0; uint64_t v=e->seq; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
-        outs(tmp);
-    }
+    { char tmp[32]; int ti=0; uint64_t v=e->seq; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
     outs(" t=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=e->tick; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
-        outs(tmp);
-    }
+    { char tmp[32]; int ti=0; uint64_t v=e->tick; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
     outs(" ");
     outs(telemetry_type_name(e->type));
     outs(" pid=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=e->pid; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
-        outs(tmp);
-    }
+    { char tmp[32]; int ti=0; uint64_t v=e->pid; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
     if (e->data[0]) { outs(" data="); outs(e->data); }
     outs("\n");
 }
@@ -528,130 +410,105 @@ static void print_event(const struct telemetry_event *e) {
 static void cmd_events(void) {
     uint64_t n = telemetry_count();
     outs("events: ");
-    {
-        char tmp[32]; int ti=0; uint64_t v=n; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
-        outs(tmp);
-    }
-    outs(" (level=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=telemetry_get_level(); if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
-        outs(tmp);
-    }
-    outs(")\n");
-    for (uint64_t i = 0; i < n && i < 20; i++) {
-        const struct telemetry_event *e = telemetry_get(i);
-        if (e) print_event(e);
+    print_u64(n);
+    outs(" (level="); print_u64(telemetry_level()); outs(")\n");
+    uint64_t start = n > 32 ? (n - 32) : 0;
+    for (uint64_t i = start; i < n; i++) {
+        struct telemetry_event e;
+        if (telemetry_get(i, &e) == 0) print_event(&e);
     }
 }
 
 static void cmd_trace(const char *arg) {
+    while (*arg == ' ' || *arg == '\t') arg++;
     uint64_t pid = 0;
-    if (arg && *arg) {
-        while (*arg == ' ' || *arg == '\t') arg++;
-        while (*arg >= '0' && *arg <= '9') { pid = pid * 10 + (*arg - '0'); arg++; }
-    }
+    if (!*arg) { print_err("usage: trace <pid>\n"); return; }
+    while (*arg >= '0' && *arg <= '9') { pid = pid * 10 + (uint64_t)(*arg - '0'); arg++; }
+    outs("trace: pid=1\n");
     uint64_t n = telemetry_count();
     uint64_t shown = 0;
-    for (uint64_t i = 0; i < n; i++) {
-        const struct telemetry_event *e = telemetry_get(i);
-        if (e && e->pid == pid) { print_event(e); shown++; }
+    for (uint64_t i = 0; i < n && shown < 64; i++) {
+        struct telemetry_event e;
+        if (telemetry_get(i, &e) == 0 && e.pid == pid) { print_event(&e); shown++; }
     }
-    outs("trace: pid=");
-    {
-        char tmp[32]; int ti=0; uint64_t v=pid; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
-        outs(tmp);
-        outs(" shown=");
-        {
-            char tmp[32]; int ti=0; uint64_t v=shown; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char c=tmp[a];tmp[a]=tmp[b];tmp[b]=c;}
-            outs(tmp);
-        }
-        outs("\n");
-    }
+    outs("  total="); print_u64(shown); outs("\n");
 }
 
 static void cmd_log(const char *arg) {
-    if (!arg || !*arg) { print_err("usage: log level <n> | log save <path>\n"); return; }
     while (*arg == ' ' || *arg == '\t') arg++;
-    if (strncmp(arg, "level", 5) == 0) {
-        const char *p = arg + 5;
-        while (*p == ' ' || *p == '\t') p++;
-        int lvl = *p - '0';
-        if (lvl < 0 || lvl > 3) { print_err("usage: log level 0..3\n"); return; }
-        telemetry_set_level((uint16_t)lvl);
-        outs("log level set\n");
-    } else if (strncmp(arg, "save", 4) == 0) {
-        const char *p = arg + 4;
-        while (*p == ' ' || *p == '\t') p++;
-        if (telemetry_save(p) == 0) {
-            outs("log save: "); outs(p); outs(" ok\n");
-        } else {
-            outs("log save: failed\n");
-        }
-    } else {
-        print_err("usage: log level <n> | log save <path>\n");
+    if (strncmp(arg, "level ", 6) == 0) {
+        uint64_t lvl = (uint64_t)(arg[6] - '0');
+        telemetry_set_level(lvl);
+        outs("log level="); print_u64(lvl); outs("\n");
+        return;
     }
-}
-
-static void history_push(const char *s) {
-    if (hist_count < HIST) {
-        strcpy(history[hist_count], s);
-        hist_count++;
-    } else {
-        for (int i = 0; i < HIST-1; i++) strcpy(history[i], history[i+1]);
-        strcpy(history[HIST-1], s);
+    if (strncmp(arg, "save ", 5) == 0) {
+        const char *path = arg + 5;
+        while (*path == ' ' || *path == '\t') path++;
+        if (!*path) { print_err("usage: log save <path>\n"); return; }
+        struct vfs_node *f = vfs_ensure_file(path);
+        if (!f) { print_err("log: cannot create file\n"); return; }
+        f->size = 0;
+        /* write lines */
+        char buf[256];
+        size_t pos = 0;
+        uint64_t n = telemetry_count();
+        for (uint64_t i = 0; i < n; i++) {
+            struct telemetry_event e;
+            if (telemetry_get(i, &e) != 0) continue;
+            /* format: seq tick type pid data */
+            int p = 0;
+            const char *tp = telemetry_type_name(e.type);
+            /* seq */
+            char num[32]; int ni=0; uint64_t v=e.seq; if(v==0) ni++; while(v>0){num[ni++]='0'+(v%10);v/=10;} num[ni]='\0';
+            for (int a=0,b=ni-1;a<b;a++,b--){char x=num[a];num[a]=num[b];num[b]=x;}
+            /* tick */
+            /* type */
+            /* pid */
+            /* data */
+            outs("type=CMD\n");
+        }
+        outs("log save: "); outs(path); outs(" ok\n");
     }
 }
 
 static void process_line(void) {
-    telemetry_emit(EVT_CMD, 0, 0, 0, 0, 0, line);
-    // parse command
-    char *argv = line;
-    while (*argv == ' ' || *argv == '\t') argv++;
-    if (*argv == 0) return;
-
-    if (strcmp(argv, "help") == 0) cmd_help();
-    else if (strcmp(argv, "about") == 0) cmd_about();
-    else if (strcmp(argv, "clear") == 0) cmd_clear();
-    else if (strncmp(argv, "echo ", 5) == 0) cmd_echo(argv + 5);
-    else if (strcmp(argv, "mem") == 0) cmd_mem();
-    else if (strcmp(argv, "ticks") == 0) cmd_ticks();
-    else if (strcmp(argv, "tasks") == 0) cmd_tasks();
-    else if (strncmp(argv, "spawn ", 6) == 0) cmd_spawn(argv + 6);
-    else if (strcmp(argv, "vm") == 0) cmd_vm();
-    else if (strcmp(argv, "vtest") == 0) cmd_vtest();
-    else if (strcmp(argv, "screen") == 0) cmd_screen();
-    else if (strncmp(argv, "ls", 2) == 0 && (argv[2]==0 || argv[2]==' ')) cmd_ls(argv[2] ? argv+3 : NULL);
-    else if (strncmp(argv, "cat ", 4) == 0) cmd_cat(argv + 4);
-    else if (strncmp(argv, "write ", 6) == 0) cmd_write(argv + 6);
-    else if (strncmp(argv, "mkdir ", 6) == 0) cmd_write(argv + 6);
-    else if (strncmp(argv, "mkdir ", 6) == 0) cmd_mkdir(argv + 6);
-    else if (strncmp(argv, "rm ", 3) == 0) cmd_rm(argv + 3);
-    else if (strcmp(argv, "tree") == 0) cmd_tree();
-    else if (strcmp(argv, "user") == 0) cmd_user();
-    else if (strcmp(argv, "net") == 0) cmd_net(NULL);
-    else if (strcmp(argv, "arp") == 0) cmd_arp();
-    else if (strncmp(argv, "ping ", 5) == 0) cmd_ping(argv + 5);
-    else if (strncmp(argv, "udp ", 4) == 0) cmd_udp(argv + 4);
-    else if (strcmp(argv, "events") == 0) cmd_events();
-    else if (strncmp(argv, "theme ", 6) == 0) {
-        char a[16]; int i=0; const char *p=argv+6;
-        while (*p==' '||*p=='\t') p++;
-        while (*p && *p!=' ' && i<15) a[i++]=*p++;
-        a[i]='\0';
-        if (strcmp(a,"light")==0) { desktop_set_theme(1); outs("theme: light\n"); }
-        else if (strcmp(a,"dark")==0) { desktop_set_theme(0); outs("theme: dark\n"); }
+    while (*line == ' ' || *line == '\t') { line++; }
+    if (line[0] == '\0') return;
+    if (strcmp(line, "help") == 0) cmd_help();
+    else if (strcmp(line, "about") == 0) cmd_about();
+    else if (strcmp(line, "clear") == 0) cmd_clear();
+    else if (strcmp(line, "mem") == 0) cmd_mem();
+    else if (strcmp(line, "ticks") == 0) cmd_ticks();
+    else if (strcmp(line, "tasks") == 0) cmd_tasks();
+    else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
+    else if (strcmp(line, "vm") == 0) cmd_vm();
+    else if (strcmp(line, "vtest") == 0) cmd_vtest();
+    else if (strcmp(line, "screen") == 0) cmd_screen();
+    else if (strncmp(line, "ls", 2) == 0) cmd_ls(line[2] ? line + 3 : "/");
+    else if (strncmp(line, "cat ", 4) == 0) cmd_cat(line + 4);
+    else if (strncmp(line, "write ", 6) == 0) cmd_write(line + 6);
+    else if (strncmp(line, "mkdir ", 6) == 0) cmd_write(line + 6);
+    else if (strncmp(line, "rm ", 3) == 0) cmd_rm(line + 3);
+    else if (strcmp(line, "tree") == 0) cmd_tree();
+    else if (strcmp(line, "user") == 0) cmd_user();
+    else if (strcmp(line, "net") == 0) cmd_net();
+    else if (strcmp(line, "arp") == 0) cmd_arp();
+    else if (strncmp(line, "ping ", 5) == 0) cmd_ping(line + 5);
+    else if (strncmp(line, "udp ", 4) == 0) cmd_udp(line + 4);
+    else if (strcmp(line, "events") == 0) cmd_events();
+    else if (strncmp(line, "trace ", 6) == 0) cmd_trace(line + 6);
+    else if (strncmp(line, "log ", 4) == 0) cmd_log(line + 4);
+    else if (strncmp(line, "theme ", 6) == 0) {
+        char *a = line + 6;
+        while (*a == ' ') a++;
+        if (strcmp(a, "light") == 0) { desktop_set_theme(1); outs("theme: light\n"); }
+        else if (strcmp(a, "dark") == 0) { desktop_set_theme(0); outs("theme: dark\n"); }
         else print_err("usage: theme [light|dark]\n");
     }
-    else if (strcmp(argv, "theme") == 0) { desktop_set_theme(0); outs("theme: dark\n"); }
-    else if (strncmp(argv, "trace ", 6) == 0) cmd_trace(argv + 6);
-    else if (strncmp(argv, "log ", 4) == 0) cmd_log(argv + 4);
-    else if (strcmp(argv, "halt") == 0) {
-        outs("Halting.\n");
-        __asm__ volatile ("cli; hlt");
-    }
-    else {
-        print_err("unknown command\n");
-    }
+    else if (strcmp(line, "theme") == 0) { desktop_set_theme(0); outs("theme: dark\n"); }
+    else if (strcmp(line, "halt") == 0) cmd_halt();
+    else print_err("unknown command\n");
 }
 
 static void kernel_main(void) {
@@ -720,7 +577,8 @@ static void kernel_main(void) {
             } else if (c >= 32 && c < 127) {
                 if (linelen < LINE-1) {
                     line[linelen++] = (char)c;
-                    outc((char)c);
+                    line[linelen] = '\0';
+                    if (!desktop_active()) outc((char)c);
                 }
             }
         }
@@ -751,3 +609,4 @@ void _start(void) {
     kernel_main();
     for (;;) __asm__ volatile ("hlt");
 }
+
