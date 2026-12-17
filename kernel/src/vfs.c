@@ -1,4 +1,6 @@
 #include "vfs.h"
+#include "telemetry.h"
+#include "task.h"
 #include "heap.h"
 #include "serial.h"
 #include <stdint.h>
@@ -156,6 +158,10 @@ int vfs_remove(const char *path) {
                 if (target->cap <= vfs_used) vfs_used -= target->cap;
                 else vfs_used = 0;
             }
+            {
+                uint32_t pid = task_current() ? (uint32_t)task_current()->id : 0;
+                telemetry_emit(EVT_FILE_REMOVE, 2, pid, 0, 0, 0, (const char*)name);
+            }
             kfree(target);
             return 0;
         }
@@ -227,7 +233,7 @@ void vfs_init(void) {
     vfs_create("/etc/version");
     struct vfs_node *ver = vfs_resolve("/etc/version");
     if (ver) {
-        const char *v = "0.9.0\n";
+        const char *v = "0.11.0\n";
         size_t pos = 0;
         vfs_file_write(ver, v, vstrlen(v), &pos);
     }

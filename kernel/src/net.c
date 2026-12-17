@@ -1,4 +1,5 @@
 #include "net.h"
+#include "telemetry.h"
 #include "e1000.h"
 #include "pit.h"
 #include "serial.h"
@@ -217,6 +218,10 @@ static void handle_arp(const uint8_t *payload, size_t len) {
     if (ntohs(a->htype) != 1 || ntohs(a->ptype) != 0x0800) return;
     if (a->hlen != 6 || a->plen != 4) return;
     arp_cache_put(a->spa, a->sha);
+    {
+        uint32_t ipu = (uint32_t)a->spa[0] | ((uint32_t)a->spa[1]<<8) | ((uint32_t)a->spa[2]<<16) | ((uint32_t)a->spa[3]<<24);
+        telemetry_emit(EVT_NET_ARP, 2, 0, (int64_t)ipu, ntohs(a->oper), 0, "arp");
+    }
     uint16_t op = ntohs(a->oper);
     if (op == 1 && memcmp_u8(a->tpa, my_ip, 4) == 0) {
         arp_send_reply(a->sha, a->spa);
@@ -263,7 +268,12 @@ static int ip_send(const uint8_t *dst_ip, uint8_t proto,
     memcpy_u8(ip->dst, dst_ip, 4);
     ip->checksum = htons(checksum16(ip, sizeof(struct ip_hdr)));
     memcpy_u8(pkt + sizeof(struct ip_hdr), (const uint8_t *)payload, plen);
-    return eth_send(dst_mac, ETH_TYPE_IP, pkt, sizeof(struct ip_hdr) + plen);
+    int _r = eth_send(dst_mac, ETH_TYPE_IP, pkt, sizeof(struct ip_hdr) + plen);
+    if (_r == 0) {
+        uint32_t ipu = (uint32_t)dst_ip[0] | ((uint32_t)dst_ip[1]<<8) | ((uint32_t)dst_ip[2]<<16) | ((uint32_t)dst_ip[3]<<24);
+        telemetry_emit(EVT_NET_TX, 2, 0, (int64_t)ipu, (int64_t)proto, (int64_t)plen, "ip");
+    }
+    return _r;
 }
 
 /* ---------- ICMP ---------- */
@@ -280,6 +290,10 @@ static void handle_icmp(const uint8_t *src_ip, const uint8_t *payload, size_t le
             serial_puts("net: bad icmp checksum\n");
             return;
         }
+    }
+    {
+        uint32_t ipu = (uint32_t)src_ip[0] | ((uint32_t)src_ip[1]<<8) | ((uint32_t)src_ip[2]<<16) | ((uint32_t)src_ip[3]<<24);
+        telemetry_emit(EVT_NET_RX, 2, 0, (int64_t)ipu, (int64_t)ic->type, 0, "icmp");
     }
     if (ic->type == 0) {
         if (ping_waiting && ntohs(ic->ident) == ping_ident &&
@@ -339,6 +353,10 @@ static void handle_udp(const uint8_t *src_ip, const uint8_t *payload, size_t len
     const uint8_t *data = payload + sizeof(struct udp_hdr);
     uint16_t dlen = ulen - sizeof(struct udp_hdr);
     udpq_push(src_ip, sport, dport, data, dlen);
+    {
+        uint32_t ipu = (uint32_t)src_ip[0] | ((uint32_t)src_ip[1]<<8) | ((uint32_t)src_ip[2]<<16) | ((uint32_t)src_ip[3]<<24);
+        telemetry_emit(EVT_NET_RX, 2, 0, (int64_t)ipu, (int64_t)sport, (int64_t)dport, "udp");
+    }
 }
 
 /* ---------- IPv4 receive ---------- */
@@ -466,6 +484,7 @@ int net_ping(uint32_t ip_u32, int *rtt_ticks) {
     ping_got = 0;
     ping_rtt = (int)pit_ticks();
 
+    telemetry_emit(EVT_NET_PING, 2, 0, (int64_t)ip_u32, (int64_t)ping_seq, 0, "ping");
     int sr = ip_send(ip, 1, packet, 56);
     if (sr < 0) {
         ping_waiting = 0;
@@ -502,6 +521,7 @@ int net_udp_send(uint32_t dst_ip_u32, uint16_t dst_port, uint16_t src_port,
     uh->len = htons((uint16_t)(sizeof(struct udp_hdr) + len));
     uh->checksum = 0;
     memcpy_u8(buf + sizeof(struct udp_hdr), (const uint8_t *)data, len);
+    telemetry_emit(EVT_NET_UDP, 2, 0, (int64_t)dst_ip_u32, (int64_t)dst_port, (int64_t)len, "udp");
     return ip_send(ip, 17, buf, sizeof(struct udp_hdr) + len);
 }
 

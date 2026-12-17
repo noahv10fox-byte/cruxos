@@ -1,4 +1,5 @@
 #include "task.h"
+#include "telemetry.h"
 #include "pmm.h"
 #include "serial.h"
 #include "pit.h"
@@ -241,6 +242,7 @@ task_t *task_create(const char *name, task_fn_t fn, void *arg, uint64_t quantum)
 
     /* append to list */
     task_list_append(t);
+    telemetry_emit(EVT_TASK_CREATE, 1, (uint32_t)t->id, 0, 0, 0, t->name);
     return t;
 }
 
@@ -251,6 +253,7 @@ void task_exit(void) {
         serial_puts("[task] exit: ");
         serial_puts(current->name);
         serial_puts("\n");
+        telemetry_emit(EVT_TASK_EXIT, 1, (uint32_t)current->id, 0, 0, 0, current->name);
     }
     /* pick next */
     task_t *prev = current;

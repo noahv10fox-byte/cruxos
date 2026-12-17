@@ -3,6 +3,8 @@
 #include "vga.h"
 #include "gdt.h"
 #include "vfs.h"
+#include "telemetry.h"
+#include "task.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -86,6 +88,10 @@ static int64_t sys_write(uint64_t fd, uint64_t buf, uint64_t len) {
     int r = vfs_file_write(fdtab[fd].node, (const void *)buf, (size_t)len, &pos);
     if (r < 0) return -1;
     fdtab[fd].pos = pos;
+    {
+        uint32_t pid = task_current() ? (uint32_t)task_current()->id : 0;
+        telemetry_emit(EVT_FILE_WRITE, 2, pid, (int64_t)fd, (int64_t)r, 0, "");
+    }
     return (int64_t)r;
 }
 
@@ -98,6 +104,10 @@ static int64_t sys_read(uint64_t fd, uint64_t buf, uint64_t len) {
     int r = vfs_file_read(fdtab[fd].node, (void *)buf, (size_t)len, &pos);
     if (r < 0) return -1;
     fdtab[fd].pos = pos;
+    {
+        uint32_t pid = task_current() ? (uint32_t)task_current()->id : 0;
+        telemetry_emit(EVT_FILE_READ, 2, pid, (int64_t)fd, (int64_t)r, 0, "");
+    }
     return (int64_t)r;
 }
 
@@ -130,6 +140,10 @@ static int64_t sys_open(uint64_t path_ptr, uint64_t flags) {
     fdtab[fd].pos = 0;
     fdtab[fd].readable = readable;
     fdtab[fd].writable = writable;
+    {
+        uint32_t pid = task_current() ? (uint32_t)task_current()->id : 0;
+        telemetry_emit(EVT_FILE_OPEN, 2, pid, (int64_t)fd, (int64_t)flags, 0, kpath);
+    }
     return (int64_t)fd;
 }
 
@@ -154,6 +168,10 @@ static void return_to_kernel(struct syscall_frame *f, int code) {
 
 void syscall_dispatch(struct syscall_frame *f) {
     uint64_t num = f->rax;
+    {
+        uint32_t pid = task_current() ? (uint32_t)task_current()->id : 0;
+        telemetry_emit(EVT_SYSCALL, 2, pid, (int64_t)num, (int64_t)f->rdi, (int64_t)f->rsi, "");
+    }
     switch (num) {
         case SYS_WRITE:
             f->rax = (uint64_t)sys_write(f->rdi, f->rsi, f->rdx);
