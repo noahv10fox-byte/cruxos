@@ -10,6 +10,7 @@
 #define KEY_BACKSPACE 0x08
 #define KEY_ENTER 0x0D
 void keyboard_init(void);
+void keyboard_on_scancode(uint8_t sc);
 int keyboard_has_char(void);
 int keyboard_getc(void);
 #endif
