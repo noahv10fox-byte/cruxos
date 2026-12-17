@@ -22,7 +22,6 @@ uint64_t pit_ticks(void) { return ticks; }
 
 void pit_on_tick(void) {
     ticks++;
-    serial_puts("PIT_TICK\n");
     scheduler_tick();
     pic_eoi(0);
 }
