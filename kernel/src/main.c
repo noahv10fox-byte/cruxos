@@ -45,6 +45,7 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "gdt.h"
 #include "syscall.h"
 #include "elf.h"
+#include "vfs.h"
 #include "user_hello_blob.h"
 
 static int strcmp(const char *a, const char *b) {
@@ -99,14 +100,20 @@ static void cmd_help(void) {
     outs("  spawn <name> - create a demo task\n");
     outs("  vm     - show virtual memory status\n");
     outs("  vtest  - test VM map/unmap and #PF\n");
+    outs("  ls [path] - list directory\n");
+    outs("  cat <file> - print file\n");
+    outs("  write <file> <text> - write text to file\n");
+    outs("  mkdir <path> - create directory\n");
+    outs("  rm <path> - remove file or empty dir\n");
+    outs("  tree - show whole filesystem\n");
     outs("  user   - run user-space demo program\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.8.0\n");
+    outs("CruxOS v0.9.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 4: userland (ring 3).\n");
+    outs("Phase 5: filesystem (VFS + ramfs).\n");
 }
 
 static void cmd_clear(void) {
@@ -277,10 +284,10 @@ static void cmd_vtest(void) {
 }
 
 static void cmd_user(void) {
-    outs("user: loading ELF...\n");
+    outs("user: loading ELF...\\n");
     uint64_t entry = 0;
     if (elf_load(user_hello, user_hello_len, &entry) != 0) {
-        print_err("user: elf load failed\n");
+        print_err("user: elf load failed\\n");
         return;
     }
     /* map user stack (4 pages) */
@@ -288,7 +295,7 @@ static void cmd_user(void) {
     uint64_t stack_base = stack_top - 4 * 0x1000ULL;
     for (uint64_t va = stack_base; va < stack_top; va += 0x1000ULL) {
         void *fr = pmm_alloc_frame();
-        if (!fr) { print_err("user: no stack frame\n"); return; }
+        if (!fr) { print_err("user: no stack frame\\n"); return; }
         for (int i = 0; i < 4096; i++) ((unsigned char *)fr)[i] = 0;
         vm_map(va, (uint64_t)fr - pmm_hhdm_offset(), VM_PRESENT | VM_WRITE | VM_USER);
     }
@@ -298,10 +305,91 @@ static void cmd_user(void) {
 
     user_mode_active = 1;
     user_exit_code = 0;
-    serial_puts("user: entering ring 3\n");
+    serial_puts("user: entering ring 3\\n");
     user_enter(entry, stack_top);
-    serial_puts("user: returned to kernel\n");
-    outs("user: done\n");
+    serial_puts("user: returned to kernel\\n");
+    outs("user: done\\n");
+}
+
+
+static void cmd_ls(const char *arg) {
+    const char *path = (arg && *arg) ? arg : "/";
+    struct vfs_node *n = vfs_resolve(path);
+    if (!n) { print_err("ls: not found\\n"); return; }
+    if (n->type != 1) { print_err("ls: not a directory\\n"); return; }
+    for (struct vfs_node *c = n->child; c; c = c->next) {
+        outs(c->name);
+        if (c->type == 1) outs("/");
+        outs("  ");
+    }
+    outs("\\n");
+}
+
+static void cmd_cat(const char *arg) {
+    if (!arg || !*arg) { print_err("cat: missing file\\n"); return; }
+    struct vfs_node *n = vfs_resolve(arg);
+    if (!n) { print_err("cat: not found\\n"); return; }
+    if (n->type != 0) { print_err("cat: not a file\\n"); return; }
+    size_t pos = 0;
+    char buf[256];
+    for (;;) {
+        int r = vfs_file_read(n, buf, sizeof(buf) - 1, &pos);
+        if (r < 0) { print_err("cat: read error\\n"); return; }
+        if (r == 0) break;
+        buf[r] = '\0';
+        outs(buf);
+    }
+    /* ensure trailing newline if missing */
+}
+
+static void cmd_write(const char *arg) {
+    /* syntax: write <path> <text...> */
+    if (!arg || !*arg) { print_err("write: missing args\\n"); return; }
+    char path[256];
+    size_t i = 0;
+    while (arg[i] && arg[i] != ' ' && i < 255) { path[i] = arg[i]; i++; }
+    path[i] = '\0';
+    const char *text = arg + i;
+    while (*text == ' ') text++;
+    struct vfs_node *n = vfs_ensure_file(path);
+    if (!n) { print_err("write: cannot create file\\n"); return; }
+    n->size = 0;
+    size_t pos = 0;
+    size_t tlen = strlen(text);
+    /* write text + newline */
+    char buf[512];
+    size_t bl = tlen;
+    if (bl > 500) bl = 500;
+    for (size_t k = 0; k < bl; k++) buf[k] = text[k];
+    buf[bl] = '\n';
+    bl++;
+    int r = vfs_file_write(n, buf, bl, &pos);
+    if (r < 0) { print_err("write: failed (full?)\\n"); return; }
+    outs("ok\\n");
+}
+
+static void cmd_mkdir(const char *arg) {
+    if (!arg || !*arg) { print_err("mkdir: missing path\\n"); return; }
+    if (vfs_mkdir(arg) != 0) { print_err("mkdir: failed\\n"); return; }
+    outs("ok\\n");
+}
+
+static void cmd_rm(const char *arg) {
+    if (!arg || !*arg) { print_err("rm: missing path\\n"); return; }
+    if (vfs_remove(arg) != 0) { print_err("rm: failed\\n"); return; }
+    outs("ok\\n");
+}
+
+static void print_tree(struct vfs_node *n, int depth) {
+    for (int i = 0; i < depth; i++) outs("  ");
+    outs(n->name);
+    if (n->type == 1) outs("/");
+    outs("\\n");
+    for (struct vfs_node *c = n->child; c; c = c->next) print_tree(c, depth + 1);
+}
+
+static void cmd_tree(void) {
+    print_tree(vfs_root(), 0);
 }
 
 static void cmd_halt(void) {
@@ -338,6 +426,12 @@ static void process_line(void) {
     else if (strcmp(line, "vm") == 0) cmd_vm();
     else if (strcmp(line, "vtest") == 0) cmd_vtest();
     else if (strcmp(line, "user") == 0) cmd_user();
+    else if (strncmp(line, "ls", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_ls(a); }
+    else if (strncmp(line, "cat", 3) == 0) { const char *a = line + 3; while (*a == ' ') a++; cmd_cat(a); }
+    else if (strncmp(line, "write", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_write(a); }
+    else if (strncmp(line, "mkdir", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_mkdir(a); }
+    else if (strncmp(line, "rm", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_rm(a); }
+    else if (strcmp(line, "tree") == 0) cmd_tree();
     else if (strcmp(line, "halt") == 0) cmd_halt();
     else {
         print_err("unknown command: ");
@@ -369,7 +463,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.8.0\n");
+    serial_puts("CruxOS v0.9.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -385,6 +479,7 @@ void kmain(void) {
     pmm_init(mm, hhdm_offset);
     heap_init();
     vm_init();
+    vfs_init();
     gdt_init();
     task_init();
 
@@ -402,7 +497,7 @@ void kmain(void) {
     if (fbinfo.address) vm_uncache_range((uint64_t)fbinfo.address, fbinfo.width * fbinfo.height * 4);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.8.0\n");
+    vga_puts("CruxOS v0.9.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();
