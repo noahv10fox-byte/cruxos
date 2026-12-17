@@ -1,76 +1,78 @@
 # CruxOS
 
-CruxOS is a freestanding x86_64 operating system kernel written in C, booted with the
-Limine bootloader and run under QEMU. This repository holds up to Phase 4: userland
-(ring 3 processes).
+CruxOS is a small, self-made operating system project written in C and x86_64 assembly.
+It is freestanding (no Linux, no libc) and boots on QEMU with the Limine bootloader.
 
-Current release: v0.8.0.
+Current release: v0.9.0.
 
-## Phase plan (one line per phase)
+## What this is (and is not)
 
-- Phase 0: Bootable kernel that prints "CruxOS" and loops.
-- Phase 1: Text-mode screen, PS/2 keyboard, serial, command prompt (v0.4.0).
-- Phase 2: Interrupts (IDT/PIC/PIT), memory management (PMM + heap).
-- Phase 3: Tasks, context switch and round-robin scheduler (v0.6.0).
-- Phase 3b: Kernel virtual memory, own page tables, map/unmap/protect, #PF handler (v0.7.0).
-- Phase 4: User space and system calls (ring 3, ELF loader) (this release).
-- Phase 5: User space and system calls.
-- Phase 6: Graphical interface experiments.
-- Phase 7: Telemetry in the kernel for the Luz (defense) and Sombra (attack) profiles.
+- A learning OS: simple, readable, and easy to extend.
+- Not a Unix clone and not production ready.
+- Goal: a real base (boot, memory, interrupts, scheduler, shell) to grow step by step.
 
-## Requirements
+## Phases (roadmap)
 
-- GNU make
-- GCC (host, able to target x86_64)
-- curl and tar (to fetch Limine)
-- xorriso
-- QEMU (`qemu-system-x86_64`) to run
-- Python 3 (for the headless test script)
-
-On Debian/Ubuntu:
-
-```sh
-sudo apt-get install build-essential curl xorriso qemu-system-x86
-```
+- Phase 1: Minimal boot (serial + VGA + shell) (v0.5.0).
+- Phase 2: Memory management (PMM + heap) (v0.6.0).
+- Phase 3: Interrupts and scheduler (IDT, PIT, preemptive multitasking) (v0.7.0).
+- Phase 4: User space and system calls (ring 3, ELF loader) (v0.8.0).
+- Phase 5: Filesystem (VFS + ramfs) (this release).
 
 ## Build and run
 
+You need: `make`, `clang` (or `gcc`), `ld.lld` (or `ld`), `xorriso`, `curl`, `git`, and `qemu-system-x86_64`.
+
 ```sh
-make        # builds kernel and ISO (cruxos.iso)
-make run    # builds and boots in QEMU
-make clean  # remove build artifacts
+make            # build cruxos.iso
+make run        # run in QEMU
+make clean      # remove build outputs
 ```
+
+The Makefile downloads the Limine binary release (v8.x) automatically on first build.
 
 ## Shell commands
 
-- `help` - list commands
-- `about` - CruxOS version and description
-- `clear` - clear the screen
-- `echo <text>` - print text
-- `mem` - show PMM and heap memory usage
-- `ticks` (or `uptime`) - show PIT tick count
-- `tasks` (or `ps`) - list tasks
+- `help`  - list commands
+- `about` - show version and phase
+- `clear` - clear screen
+- `echo`  - print text
+- `mem`   - show PMM and heap usage
+- `ticks` - show PIT tick count
+- `tasks` - list tasks (id, state, ticks, name)
 - `spawn <name>` - create a demo task
-- `vm` - show virtual memory status (CR3, tables, mapped pages)
-- `vtest` - test VM map/unmap and controlled read-only #PF
+- `vm`    - show virtual memory status (CR3, table count, mapped pages)
+- `vtest` - test VM map/unmap and a controlled page fault
 - `user`  - load and run the embedded user-space demo program
-- `halt` - power off (QEMU)
+- `ls [path]` - list directory
+- `cat <file>` - print file contents
+- `write <file> <text>` - write text to a file
+- `mkdir <path>` - create a directory
+- `rm <path>` - remove a file or empty directory
+- `tree` - show the whole filesystem
+- `halt`  - stop the system (QEMU exits)
 
-Arrow up/down recall history. Backspace edits. Tab inserts spaces. Escape clears the line.
+## Project layout
 
-## Repository layout
+- `kernel/src/`   - C and assembly sources
+- `kernel/include/` - headers
+- `kernel/linker-scripts/` - linker script
+- `docs/`         - design notes
+- `limine.conf`   - bootloader config
 
-```
-boot/        bootloader config and boot assets
-kernel/      kernel source, linker scripts, headers
-libc/        freestanding C library helpers (future)
-user/        user-space programs (future)
-gui/         graphical interface (future)
-tools/       helper scripts (QEMU test)
-docs/        design notes
-```
+## Documentation
 
-## Color palette
+- [docs/boot.md](docs/boot.md) - how boot works
+- [docs/design.md](docs/design.md) - design notes and decisions
 
-Background blue (surface), light grey text, light cyan prompt, light green ok,
-light red error, light blue info. One monospaced font (8x16 bitmap, VGA ROM style).
+## Releases
+
+- v0.5.0 - Phase 1: minimal boot, serial/VGA console, basic shell.
+- v0.6.0 - Phase 2: PMM (bitmap) and kernel heap.
+- v0.7.0 - Phase 3: IDT, PIT, preemptive scheduler, tasks.
+- v0.8.0 - Phase 4: user space (ring 3), syscalls, ELF loader.
+- v0.9.0 - Phase 5: VFS + ramfs, file syscalls, shell file commands.
+
+## License
+
+GPL-3.0. See [LICENSE](LICENSE).
