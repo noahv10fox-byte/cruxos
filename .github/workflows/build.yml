@@ -15,8 +15,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential curl xorriso qemu-system-x86
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential curl xorriso qemu-system-x86 > /dev/null 2>&1
 
       - name: Build kernel and ISO
         run: make
