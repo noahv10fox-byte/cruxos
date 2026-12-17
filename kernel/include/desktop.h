@@ -10,3 +10,8 @@ void desktop_draw(void);
 void desktop_handle_mouse(void);
 void desktop_set_theme(int light);
 int desktop_get_theme(void);
+int desktop_active(void);
+void desktop_set_active(int v);
+void desktop_render(void);
+void desktop_term_putc(char c);
+void desktop_handle_key(int c);
