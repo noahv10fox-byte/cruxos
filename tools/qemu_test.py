@@ -102,22 +102,21 @@ time.sleep(3)
 type_line("user")
 time.sleep(2)
 type_line("spawn beta")
-time.sleep(1)
-type_line("events")
 time.sleep(2)
+type_line("events")
+time.sleep(3)
 type_line("trace 1")
-time.sleep(1)
+time.sleep(2)
 type_line("log save /tmp/log.txt")
-time.sleep(1)
+time.sleep(2)
 type_line("cat /tmp/log.txt")
-time.sleep(1)
+time.sleep(2)
 type_line("halt")
 
 out = b""
 start = time.time()
-while time.time() - start < 30:
+while time.time() - start < 60:
     if qemu.poll() is not None:
-        # drain remaining output
         try:
             rest = qemu.stdout.read()
             if rest:
@@ -132,7 +131,6 @@ while time.time() - start < 30:
             out += chunk
             if b"Halting" in out:
                 time.sleep(0.5)
-                # drain
                 while True:
                     r2, _, _ = select.select([qemu.stdout], [], [], 0.1)
                     if not r2:
@@ -144,6 +142,12 @@ while time.time() - start < 30:
                 break
         else:
             time.sleep(0.1)
+
+qemu.terminate()
+try:
+    qemu.wait(timeout=5)
+except Exception:
+    qemu.kill()
 
 text = out.decode(errors="ignore")
 
@@ -185,8 +189,9 @@ for needle, name in checks:
 
 if failed:
     print("FAILED checks:", failed)
-    print("----- OUTPUT -----")
-    print(text[-4000:])
+    print("OUTPUT LEN:", len(text))
+    print("----- OUTPUT TAIL -----")
+    print(text[-8000:])
     raise SystemExit(1)
 
 print("All checks passed.")
