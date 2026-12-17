@@ -49,6 +49,8 @@ uint16_t telemetry_get_level(void) { return current_level; }
 void telemetry_emit(uint16_t type, uint16_t level, uint32_t pid,
                     int64_t a0, int64_t a1, int64_t a2, const char *data) {
     if (level > current_level) return;
+    uint64_t flags = 0;
+    __asm__ volatile ("pushfq; pop %0" : "=r"(flags));
     __asm__ volatile ("cli");
     struct telemetry_event *e = &ring[head % TELEM_CAP];
     e->seq = ++seq_counter;
@@ -60,7 +62,7 @@ void telemetry_emit(uint16_t type, uint16_t level, uint32_t pid,
     copy_str(e->data, data, EVT_DATA_LEN);
     head++;
     if (count < TELEM_CAP) count++;
-    __asm__ volatile ("sti");
+    if (flags & (1ULL << 9)) __asm__ volatile ("sti");
 }
 
 uint64_t telemetry_count(void) { return count; }
