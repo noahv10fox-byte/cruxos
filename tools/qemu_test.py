@@ -69,6 +69,8 @@ time.sleep(1)
 type_line("mem")
 time.sleep(1)
 type_line("ticks")
+time.sleep(2)
+type_line("ticks")
 time.sleep(1)
 type_line("spawn alpha")
 time.sleep(1)
@@ -115,8 +117,15 @@ time.sleep(2)
 type_line("cat /tmp/log.txt")
 time.sleep(2)
 
-# screendump desktop
+# screendump desktop (dark theme)
 monitor("screendump /tmp/cruxos-screen.ppm")
+time.sleep(1)
+# switch to light theme and capture
+type_line("theme light")
+time.sleep(1)
+monitor("screendump /tmp/cruxos-light.ppm")
+time.sleep(1)
+type_line("theme dark")
 time.sleep(1)
 # mouse move test
 monitor("mouse_move 80 40")
@@ -176,9 +185,10 @@ except Exception:
 text = out.decode(errors="ignore")
 
 checks = [
-    ("CruxOS v0.12.0", "about version"),
+    ("CruxOS v0.13.0", "about version"),
     ("PMM: total=", "mem command"),
     ("ticks=", "ticks command"),
+    ("theme: light", "theme light"),
     ("spawned alpha", "spawn command"),
     ("state", "tasks command"),
     ("framebuffer=ok", "screen command"),
@@ -246,6 +256,15 @@ def read_ppm(path):
     pixels = data[idx:]
     return w, h, pixels
 
+# tick advance check (two samples)
+import re as _re
+_tick_vals = [int(m.group(1)) for m in _re.finditer(r"ticks=(\d+)", text)]
+if len(_tick_vals) < 2:
+    failed.append("ticks samples missing")
+else:
+    if not (_tick_vals[-1] > _tick_vals[0]):
+        failed.append("ticks did not advance")
+
 screen = read_ppm("/tmp/cruxos-screen.ppm")
 if screen is None:
     failed.append("screendump missing")
@@ -274,6 +293,21 @@ else:
         failed.append("no green button")
     if blue < 100:
         failed.append("no blue ui")
+
+# light theme screendump: should have many bright pixels (light background)
+light = read_ppm("/tmp/cruxos-light.ppm")
+if light is None:
+    failed.append("light screendump missing")
+else:
+    w,h,px = light
+    bright = 0
+    n = len(px)//3
+    for i in range(n):
+        r = px[i*3]; g = px[i*3+1]; b = px[i*3+2]
+        if r > 200 and g > 200 and b > 200:
+            bright += 1
+    if bright < 5000:
+        failed.append("light theme not bright")
 
 if failed:
     print("FAILED checks:", failed)
