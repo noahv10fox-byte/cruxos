@@ -150,6 +150,19 @@ int telemetry_save(const char *path) {
     }
     dump_buf[pos] = '\0';
 
+    /* ensure parent directory exists */
+    size_t plen = 0; while (path[plen]) plen++;
+    int last_slash = -1;
+    for (size_t i = 0; i < plen; i++) if (path[i] == '/') last_slash = (int)i;
+    if (last_slash > 0) {
+        char parent[256];
+        if (last_slash < 255) {
+            for (int i = 0; i < last_slash; i++) parent[i] = path[i];
+            parent[last_slash] = '\0';
+            vfs_mkdir(parent);
+        }
+    }
+
     struct vfs_node *node = vfs_ensure_file(path);
     if (!node) return -1;
     /* truncate */
