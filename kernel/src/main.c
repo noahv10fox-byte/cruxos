@@ -50,6 +50,7 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "pci.h"
 #include "e1000.h"
 #include "net.h"
+#include "telemetry.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -115,13 +116,17 @@ static void cmd_help(void) {
     outs("  arp    - resolve gateway and show ARP cache\n");
     outs("  ping <ip> - send ICMP echo\n");
     outs("  udp <ip> <port> <text> - send UDP datagram\n");
+    outs("  events - show recent telemetry events\n");
+    outs("  trace <pid> - show events for a process\n");
+    outs("  log level <n> - set telemetry detail level 0..3\n");
+    outs("  log save <path> - dump telemetry to ramfs file\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.10.0\n");
+    outs("CruxOS v0.11.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 6: network (PCI, e1000, ARP, IPv4, ICMP, UDP).\n");
+    outs("Phase 7: kernel telemetry and event bus.\n");
 }
 
 static void cmd_clear(void) {
@@ -489,6 +494,82 @@ static void cmd_udp(const char *arg) {
     }
 }
 
+
+static void print_event(const struct telemetry_event *e) {
+    outs("  #");
+    /* seq */
+    { char tmp[32]; int ti=0; uint64_t v=e->seq; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
+    outs(" t=");
+    { char tmp[32]; int ti=0; uint64_t v=e->tick; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
+    outs(" ");
+    outs(telemetry_type_name(e->type));
+    outs(" pid=");
+    { char tmp[32]; int ti=0; uint64_t v=e->pid; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
+    if (e->data[0]) { outs(" data="); outs(e->data); }
+    outs("\n");
+}
+
+static void cmd_events(void) {
+    uint64_t n = telemetry_count();
+    outs("events: ");
+    print_u64(n);
+    outs(" (level=");
+    { char tmp[8]; int ti=0; uint64_t v=telemetry_get_level(); if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
+    outs(")\n");
+    uint64_t show = n < 32 ? n : 32;
+    uint64_t start = n - show;
+    for (uint64_t i = start; i < n; i++) {
+        const struct telemetry_event *e = telemetry_get(i);
+        if (e) print_event(e);
+    }
+}
+
+static void cmd_trace(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: trace <pid>\n"); return; }
+    uint32_t pid = 0;
+    const char *p = arg;
+    while (*p >= '0' && *p <= '9') { pid = pid*10 + (uint32_t)(*p-'0'); p++; }
+    outs("trace: pid=");
+    print_u64(pid);
+    outs("\n");
+    uint64_t n = telemetry_count();
+    uint64_t found = 0;
+    for (uint64_t i = 0; i < n; i++) {
+        const struct telemetry_event *e = telemetry_get(i);
+        if (e && e->pid == pid) { print_event(e); found++; }
+    }
+    outs("  total=");
+    print_u64(found);
+    outs("\n");
+}
+
+static void cmd_log(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: log level <n> | log save <path>\n"); return; }
+    if (strncmp(arg, "level", 5) == 0) {
+        const char *p = arg + 5;
+        while (*p==' '||*p=='\t') p++;
+        uint16_t lvl = 0;
+        while (*p >= '0' && *p <= '9') { lvl = (uint16_t)(lvl*10 + (uint16_t)(*p-'0')); p++; }
+        telemetry_set_level(lvl);
+        outs("log level: ");
+        print_u64(lvl);
+        outs("\n");
+    } else if (strncmp(arg, "save", 4) == 0) {
+        const char *p = arg + 4;
+        while (*p==' '||*p=='\t') p++;
+        if (!*p) { print_err("usage: log save <path>\n"); return; }
+        if (telemetry_save(p) == 0) {
+            outs("log save: "); outs(p); outs(" ok\n");
+        } else {
+            print_err("log save: failed\n");
+        }
+    } else {
+        print_err("usage: log level <n> | log save <path>\n");
+    }
+}
+
 static void cmd_halt(void) {
     outs("Halting...\n");
     __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
@@ -510,6 +591,10 @@ static void process_line(void) {
         strcpy(history[HIST-1], line);
     }
     hist_pos = hist_count;
+    {
+        uint32_t pid = task_current() ? (uint32_t)task_current()->id : 0;
+        telemetry_emit(EVT_CMD, 2, pid, 0, 0, 0, line);
+    }
 
     if (strcmp(line, "help") == 0) cmd_help();
     else if (strcmp(line, "about") == 0) cmd_about();
@@ -534,6 +619,11 @@ static void process_line(void) {
     else if (strcmp(line, "arp") == 0) cmd_arp();
     else if (strncmp(line, "ping ", 5) == 0) cmd_ping(line + 5);
     else if (strncmp(line, "udp ", 4) == 0) cmd_udp(line + 4);
+    else if (strcmp(line, "events") == 0) cmd_events();
+    else if (strncmp(line, "trace ", 6) == 0) cmd_trace(line + 6);
+    else if (strcmp(line, "trace") == 0) cmd_trace("");
+    else if (strncmp(line, "log ", 4) == 0) cmd_log(line + 4);
+    else if (strcmp(line, "log") == 0) cmd_log("");
     else if (strcmp(line, "halt") == 0) cmd_halt();
     else {
         print_err("unknown command: ");
@@ -565,7 +655,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.10.0\n");
+    serial_puts("CruxOS v0.11.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -583,6 +673,7 @@ void kmain(void) {
     vm_init();
     vfs_init();
     gdt_init();
+    telemetry_init();
     task_init();
 
     /* Interrupts */
@@ -601,7 +692,7 @@ void kmain(void) {
     if (fbinfo.address) vm_uncache_range((uint64_t)fbinfo.address, fbinfo.width * fbinfo.height * 4);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.10.0\n");
+    vga_puts("CruxOS v0.11.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();
