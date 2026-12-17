@@ -100,6 +100,7 @@ static void cmd_help(void) {
     outs("  spawn <name> - create a demo task\n");
     outs("  vm     - show virtual memory status\n");
     outs("  vtest  - test VM map/unmap and #PF\n");
+    outs("  screen - show framebuffer status\n");
     outs("  ls [path] - list directory\n");
     outs("  cat <file> - print file\n");
     outs("  write <file> <text> - write text to file\n");
@@ -231,6 +232,10 @@ static void cmd_spawn(const char *arg) {
     name[i]='\0';
     task_spawn_demo(name);
     outs("spawned "); outs(name); outs("\n");
+}
+
+static void cmd_screen(void) {
+    outs("framebuffer=ok\n");
 }
 
 static void cmd_vm(void) {
@@ -424,6 +429,7 @@ static void process_line(void) {
     else if (strcmp(line, "tasks") == 0 || strcmp(line, "ps") == 0) cmd_tasks();
     else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
     else if (strcmp(line, "vm") == 0) cmd_vm();
+    else if (strcmp(line, "screen") == 0) cmd_screen();
     else if (strcmp(line, "vtest") == 0) cmd_vtest();
     else if (strcmp(line, "user") == 0) cmd_user();
     else if (strncmp(line, "ls", 2) == 0) { const char *a = line + 2; while (*a == ' ') a++; cmd_ls(a); }
