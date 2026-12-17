@@ -4,6 +4,7 @@
 #include "pit.h"
 #include "pic.h"
 #include "vm.h"
+#include "syscall.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -14,7 +15,7 @@ static struct idt_entry idt[256];
 static struct idtr idtr;
 static uint16_t code_sel = 0x08;
 
-static void set_gate(int vec, void *handler, uint8_t type) {
+void idt_set_gate(int vec, void *handler, uint8_t type) {
     uint64_t addr = (uint64_t)handler;
     idt[vec].off_lo = addr & 0xFFFF;
     idt[vec].sel = code_sel;
@@ -52,6 +53,18 @@ static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame)
                 vm_protect(cr2 & ~0xFFFULL, VM_WRITE);
                 return;
             }
+            if ((frame->cs & 3) == 3) {
+                serial_puts("USER PAGE FAULT: cr2="); serial_hex64(cr2);
+                serial_puts(" err="); serial_hex64(err); serial_puts("\n");
+                vga_set_attr(12, 1); vga_puts("USER PAGE FAULT\n");
+                user_mode_active = 0; user_exit_code = -14;
+                frame->rip = (uint64_t)user_return_point;
+                frame->cs = 0x08;
+                frame->rflags = 0x202;
+                frame->rsp = kernel_rsp_saved;
+                frame->ss = 0x10;
+                return;
+            }
             serial_puts("PAGE FAULT: cr2="); serial_hex64(cr2);
             serial_puts(" err="); serial_hex64(err); serial_puts("\n");
             vga_set_attr(12, 1); vga_puts("PAGE FAULT\n");
@@ -61,6 +74,17 @@ static void common_handler(int vec, uint64_t err, struct interrupt_frame *frame)
             serial_puts("DOUBLE FAULT\n");
             vga_set_attr(12, 1); vga_puts("DOUBLE FAULT\n");
             halt_forever();
+        }
+        if (vec == 13 && (frame->cs & 3) == 3) {
+            serial_puts("USER #GP: err="); serial_hex64(err); serial_puts("\n");
+            vga_set_attr(12, 1); vga_puts("USER #GP\n");
+            user_mode_active = 0; user_exit_code = -13;
+            frame->rip = (uint64_t)user_return_point;
+            frame->cs = 0x08;
+            frame->rflags = 0x202;
+            frame->rsp = kernel_rsp_saved;
+            frame->ss = 0x10;
+            return;
         }
         serial_puts("EXCEPTION vec="); serial_hex64((uint64_t)vec);
         serial_puts(" err="); serial_hex64(err); serial_puts("\n");
@@ -103,8 +127,11 @@ void idt_init(void) {
         isr_32,isr_33,isr_34,isr_35,isr_36,isr_37,isr_38,isr_39,
         isr_40,isr_41,isr_42,isr_43,isr_44,isr_45,isr_46,isr_47,
     };
-    for (int i = 0; i < 48; i++) set_gate(i, hs[i], 0x8E);
-    for (int i = 48; i < 256; i++) set_gate(i, isr_0, 0x8E);
+    for (int i = 0; i < 48; i++) idt_set_gate(i, hs[i], 0x8E);
+    for (int i = 48; i < 256; i++) idt_set_gate(i, isr_0, 0x8E);
+
+    extern void syscall_entry(void);
+    idt_set_gate(0x80, syscall_entry, 0xEE);
 
     idtr.limit = sizeof(idt) - 1;
     idtr.base = (uint64_t)&idt;

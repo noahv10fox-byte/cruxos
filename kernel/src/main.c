@@ -42,6 +42,10 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "pit.h"
 #include "task.h"
 #include "vm.h"
+#include "gdt.h"
+#include "syscall.h"
+#include "elf.h"
+#include "user_hello_blob.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -95,13 +99,14 @@ static void cmd_help(void) {
     outs("  spawn <name> - create a demo task\n");
     outs("  vm     - show virtual memory status\n");
     outs("  vtest  - test VM map/unmap and #PF\n");
+    outs("  user   - run user-space demo program\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.7.0\n");
+    outs("CruxOS v0.8.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 3b: virtual memory.\n");
+    outs("Phase 4: userland (ring 3).\n");
 }
 
 static void cmd_clear(void) {
@@ -271,6 +276,34 @@ static void cmd_vtest(void) {
     pmm_free_frame(fr2);
 }
 
+static void cmd_user(void) {
+    outs("user: loading ELF...\n");
+    uint64_t entry = 0;
+    if (elf_load(user_hello, user_hello_len, &entry) != 0) {
+        print_err("user: elf load failed\n");
+        return;
+    }
+    /* map user stack (4 pages) */
+    uint64_t stack_top = 0x00007f0000000000ULL;
+    uint64_t stack_base = stack_top - 4 * 0x1000ULL;
+    for (uint64_t va = stack_base; va < stack_top; va += 0x1000ULL) {
+        void *fr = pmm_alloc_frame();
+        if (!fr) { print_err("user: no stack frame\n"); return; }
+        for (int i = 0; i < 4096; i++) ((unsigned char *)fr)[i] = 0;
+        vm_map(va, (uint64_t)fr - pmm_hhdm_offset(), VM_PRESENT | VM_WRITE | VM_USER);
+    }
+    /* kernel stack for syscalls */
+    void *kstack = pmm_alloc_contiguous(4);
+    if (kstack) tss_set_rsp0((uint64_t)kstack + 4 * 0x1000ULL);
+
+    user_mode_active = 1;
+    user_exit_code = 0;
+    serial_puts("user: entering ring 3\n");
+    user_enter(entry, stack_top);
+    serial_puts("user: returned to kernel\n");
+    outs("user: done\n");
+}
+
 static void cmd_halt(void) {
     outs("Halting...\n");
     __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604));
@@ -304,6 +337,7 @@ static void process_line(void) {
     else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
     else if (strcmp(line, "vm") == 0) cmd_vm();
     else if (strcmp(line, "vtest") == 0) cmd_vtest();
+    else if (strcmp(line, "user") == 0) cmd_user();
     else if (strcmp(line, "halt") == 0) cmd_halt();
     else {
         print_err("unknown command: ");
@@ -335,7 +369,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.7.0\n");
+    serial_puts("CruxOS v0.8.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -351,6 +385,7 @@ void kmain(void) {
     pmm_init(mm, hhdm_offset);
     heap_init();
     vm_init();
+    gdt_init();
     task_init();
 
     /* Interrupts */
@@ -359,6 +394,7 @@ void kmain(void) {
     for (int i = 1; i < 16; i++) pic_set_mask(i);
     pit_init(100);
     idt_init();
+    syscall_init();
     __asm__ volatile ("sti");
 
     serial_puts("Type 'help' for commands.\n\n");
@@ -366,7 +402,7 @@ void kmain(void) {
     if (fbinfo.address) vm_uncache_range((uint64_t)fbinfo.address, fbinfo.width * fbinfo.height * 4);
     vga_clear();
     set_color(VGA_COLOR_LIGHT_GREY, VGA_COLOR_BLUE);
-    vga_puts("CruxOS v0.7.0\n");
+    vga_puts("CruxOS v0.8.0\n");
     vga_puts("Type 'help' for commands.\n\n");
     keyboard_init();
     prompt();
