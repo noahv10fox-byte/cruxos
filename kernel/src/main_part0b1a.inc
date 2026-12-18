@@ -7,6 +7,8 @@ static void cmd_help(void) {
     outs("  mem    - show PMM memory usage\n");
     outs("  fps    - current render fps\n");
     outs("  ticks  - show PIT tick count\n");
+    outs("  time/date - show RTC date and time\n");
+    outs("  rand   - show random number\n");
     outs("  tasks  - list tasks (ps)\n");
     outs("  spawn <name> - create a demo task\n");
     outs("  vm     - show virtual memory status\n");
@@ -58,17 +60,3 @@ static void cmd_help(void) {
 
 static void cmd_about(void) {
     outs("CruxOS v0.22.0\n");
-    outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 18: Linux ELF64 static syscall compatibility layer.\n");
-}
-
-static void cmd_clear(void) {
-    vga_clear();
-    serial_puts("\033[2J\033[H");
-}
-
-static void cmd_echo(const char *arg) {
-    outs(arg);
-    outs("\n");
-}
-
