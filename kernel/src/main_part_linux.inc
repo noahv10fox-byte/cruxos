@@ -1,3 +1,5 @@
+#include "linux_syscall.h"
+
 static void cmd_linux(const char *arg) {
     while (arg && (*arg == ' ' || *arg == '\t')) arg++;
     if (!arg || !*arg) { print_err("usage: linux <path>\n"); return; }
