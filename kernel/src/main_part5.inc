@@ -73,6 +73,8 @@ static void process_line(void) {
     else if (strncmp(line, "tcp", 3) == 0) { const char *a = line + 3; while (*a == ' ') a++; cmd_tcp(a); }
     else if (strncmp(line, "spoof", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_spoof(a); }
     else if (strncmp(line, "synflood", 8) == 0) { const char *a = line + 8; while (*a == ' ') a++; cmd_synflood(a); }
+    else if (strncmp(line, "traceroute", 10) == 0) { const char *a = line + 10; while (*a == ' ') a++; cmd_traceroute(a); }
+    else if (strncmp(line, "ports", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_ports(a); }
     else if (strncmp(line, "sha256", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_sha256(a); }
     else if (strncmp(line, "crc32", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_crc32(a); }
     else if (strncmp(line, "crypt", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_crypt(a); }
