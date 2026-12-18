@@ -1,4 +1,19 @@
-# CruxOS v0.21.0
+# CruxOS v0.22.0
 Freestanding x86_64 OS. Build: make. Run: make run.
-Commands: help about version mem fps ticks theme wallpaper ls cat write mkdir rm cd pwd stat cp mv echo net arp ping dns nslookup http tcp scan sniff recon sombra crack sha256 crc32 crypt shadow spoof synflood traceroute ports banner halt
-Phase17: macOS-style smoothness (dock magnification with easing + hover labels, window snapping to edges/halves, animated Crux menu, ~30fps time-based render, Activity fps+RAM, embedded wallpapers, fps command); blackhat banner grab (bounded) and sniff save/clear (counters+captures). Bounded waits, no hlt in commands.
+Commands: help about version mem fps ticks theme wallpaper ls cat write mkdir rm cd pwd stat cp mv echo net arp ping dns nslookup http tcp scan sniff recon sombra crack sha256 crc32 crypt shadow spoof synflood traceroute ports banner halt linux
+Phase18: Linux ELF64 static syscall compatibility layer. Run real Linux static binaries with `linux <path>` (e.g. `linux /linux/hello`, `linux /linux/busybox ls`, `linux /linux/busybox sh -c "echo hola"`). Supports write, read, open, close, mmap, mprotect, brk, clock_gettime, getpid, exit, exit_group, arch_prctl, uname, getcwd, fstat, ioctl/TCGETS, futex, clone. Errors as -errno.
+
+## Linux compatibility
+CruxOS can load and run statically linked Linux ELF64 (x86-64) binaries. The loader maps segments at their specified virtual addresses (default base 0x400000), sets up a stack with argv/envp/auxv, and translates Linux x86_64 syscalls (via the `syscall` instruction) into CruxOS kernel functions.
+
+Example:
+```
+crux> linux /linux/hello
+LINUX_HELLO_OK
+crux> linux /linux/busybox ls
+...
+crux> linux /linux/busybox sh -c "echo hola"
+hola
+```
+
+Notes: Only static binaries are supported (no dynamic linker / PT_INTERP). glibc/musl static builds work best. Busybox static musl is downloaded during build and placed at /linux/busybox.
