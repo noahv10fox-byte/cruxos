@@ -8,6 +8,7 @@
 #include "main_part4a.inc"
 #include "main_part4b.inc"
 #include "main_part_linux.inc"
-#include "main_part5.inc"
+#include "main_part5a.inc"
+#include "main_part5b.inc"
 #include "main_part6a.inc"
 #include "main_part6b.inc"
