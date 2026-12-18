@@ -1,6 +1,6 @@
 # CruxOS design (Phase 9)
 
-Current release: v0.16.0.
+Current release: v0.17.0.
 
 ## Overview
 
@@ -204,3 +204,24 @@ Shadow mode gate. All code is C, freestanding, x86_64.
 - TCP connect is best-effort (no full TCP stack, no reassembly).
 - ARP sweep is bounded (small host list / time cap) to keep QEMU/CI stable.
 - Scans and floods remain gated by shadow mode where required.
+
+
+## Phase 13 (v0.17.0)
+
+### Visual (macOS level)
+- Window minimize animates toward the dock; open/close use ease-out scaling.
+- Dock icons magnify on hover by distance.
+- Top menubar adds more menu items and status icons; clock remains.
+- Sombra window lists recent port results.
+- Dock indicator for shadow mode is larger and brighter.
+- Rounded corners, soft shadows, light/dark theme coherence.
+
+### Sombra
+- `sombra status` / `shadow status` prints shadow on/off, sniff, counters, last ARP and port scan counts.
+- Port results are shown in the Sombra window.
+
+### Black hat (deeper)
+- `sniff save <path>`: writes the capture dump to a VFS file (view with `cat`).
+- `http get <ip> <port> <path>`: sends a GET request and prints the first response line or timeout.
+- `arp table`: prints the ARP cache.
+- All follow the bounded polling pattern (no `hlt`, time caps).
