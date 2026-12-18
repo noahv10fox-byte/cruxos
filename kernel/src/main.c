@@ -673,6 +673,7 @@ void kmain(void) {
     idt_init();
     __asm__ volatile ("sti");
     pit_init(100);
+    { uint64_t f; __asm__ volatile("pushfq; popq %0":"=r"(f)); serial_puts("main: after pit_init IF="); serial_putc((f&0x200)?'1':'0'); serial_puts("\n"); }
     syscall_init();
     net_init();
     if (net_present() && e1000_irq_line() >= 0) pic_clear_mask((uint8_t)e1000_irq_line());
@@ -685,25 +686,25 @@ void kmain(void) {
     pic_clear_mask(0);
     __asm__ volatile ("sti");
     desktop_boot_splash(1, 6);
-    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("hlt"); } } }
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     keyboard_init();
     mouse_init();
     desktop_boot_splash(2, 6);
-    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("hlt"); } } }
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     pic_clear_mask(1);
     pic_clear_mask(12);
     desktop_boot_splash(3, 6);
-    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("hlt"); } } }
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     desktop_boot_splash(4, 6);
-    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("hlt"); } } }
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     desktop_init();
     desktop_boot_splash(5, 6);
-    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("hlt"); } } }
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     desktop_boot_splash(6, 6);
-    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("hlt"); } } }
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     desktop_set_active(1);
     /* simple fade-in: render a few frames so open_anim plays */
-    for (int f=0; f<8; f++) { desktop_render(); uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 3 && g < 2000000) { g++; __asm__ volatile("hlt"); } } }
+    for (int f=0; f<8; f++) { desktop_render(); uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 3 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     prompt();
 
     uint64_t last_render = 0;
