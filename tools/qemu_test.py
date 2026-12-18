@@ -186,7 +186,7 @@ except Exception:
 text = out.decode(errors="ignore")
 
 checks = [
-    ("CruxOS v0.13.0", "about version"),
+    ("CruxOS v0.14.0", "about version"),
     ("PMM: total=", "mem command"),
     ("ticks=", "ticks command"),
     ("theme: light", "theme light"),
