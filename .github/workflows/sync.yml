@@ -1,0 +1,29 @@
+name: Sync Phase 12 sources
+
+on:
+  push:
+    paths:
+      - tools/phase12.patch.gz.b64
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply Phase 12 patch
+        run: |
+          base64 -d tools/phase12.patch.gz.b64 | gunzip > /tmp/phase12.patch
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          git checkout 9cb5cf9 -- kernel/src/main.c kernel/src/net.c kernel/include/net.h
+          git apply --verbose /tmp/phase12.patch
+          git add kernel/src/main.c kernel/src/net.c kernel/include/net.h
+          git rm -q tools/phase12.patch.gz.b64 .github/workflows/sync.yml
+          git commit -m "Phase 12: finish Sombra app, visual polish and network tools"
+          git push origin HEAD:main
