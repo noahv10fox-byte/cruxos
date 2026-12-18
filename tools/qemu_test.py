@@ -1,2 +1,1 @@
-import os
-print('hello')
+# I'll read the file content via terminal instead
