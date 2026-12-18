@@ -118,6 +118,36 @@ time.sleep(2)
 type_line("cat /tmp/log.txt")
 time.sleep(2)
 
+# Phase 11 tests
+type_line("shadow on")
+time.sleep(1)
+type_line("sniff on")
+time.sleep(1)
+type_line("ping 10.0.2.2")
+time.sleep(3)
+type_line("sniff dump")
+time.sleep(2)
+type_line("sniff off")
+time.sleep(1)
+type_line("scan arp 10.0.2.0")
+time.sleep(10)
+type_line("scan ports 10.0.2.2 1-16")
+time.sleep(25)
+type_line("sha256 abc")
+time.sleep(1)
+type_line("crc32 abc")
+time.sleep(1)
+type_line("write /tmp/secret.txt hello")
+time.sleep(1)
+type_line("crypt enc /tmp/secret.txt key")
+time.sleep(1)
+type_line("crypt dec /tmp/secret.txt key")
+time.sleep(1)
+type_line("cat /tmp/secret.txt")
+time.sleep(1)
+type_line("shadow off")
+time.sleep(1)
+
 # screendump desktop (dark theme)
 monitor("screendump /tmp/cruxos-screen.ppm")
 time.sleep(1)
@@ -149,7 +179,7 @@ type_line("halt")
 
 out = b""
 start = time.time()
-while time.time() - start < 90:
+while time.time() - start < 120:
     if qemu.poll() is not None:
         try:
             rest = qemu.stdout.read()
@@ -186,7 +216,7 @@ except Exception:
 text = out.decode(errors="ignore")
 
 checks = [
-    ("CruxOS v0.14.0", "about version"),
+    ("CruxOS v0.15.0", "about version"),
     ("PMM: total=", "mem command"),
     ("ticks=", "ticks command"),
     ("theme: light", "theme light"),
@@ -214,6 +244,13 @@ checks = [
     ("NET_UDP", "udp event"),
     ("trace: pid=1", "trace command"),
     ("log save: /tmp/log.txt ok", "log save"),
+    ("sniff: on", "sniff on"),
+    ("sniff: off", "sniff off"),
+    ("scan arp:", "scan arp cmd"),
+    ("scan ports:", "scan ports cmd"),
+    ("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 vector"),
+    ("crc32:", "crc32 cmd"),
+    ("crypt: ok", "crypt ok"),
     ("type=CMD", "saved log content"),
 ]
 
@@ -237,7 +274,6 @@ def read_ppm(path):
             idx += 1
     # magic
     if not data.startswith(b"P6"):
-        # maybe P3? no
         pass
     idx = 2
     skip_ws()
