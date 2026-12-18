@@ -78,6 +78,22 @@ int scan_ports(uint32_t ip, uint16_t start, uint16_t end, scan_result_t *results
 /* tcp connect client */
 int tcp_connect(uint32_t ip, uint16_t port, const void *data, size_t len, int *rtt_ticks);
 int tcp_last_got_response(void);
+int tcp_send_syn(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port, uint32_t seq);
+int tcp_send_seg(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port,
+                 uint32_t seq, uint8_t flags, const void *data, size_t len);
+
+/* Phase 13: tcp response capture and helpers */
+extern volatile int tcp_resp_ready;
+extern volatile int tcp_resp_len;
+extern uint8_t tcp_resp_buf[512];
+void tcp_resp_clear(void);
+
+/* arp table */
+int arp_cache_count(void);
+int arp_cache_get_entry(int idx, uint32_t *ip, uint8_t mac[6]);
+
+/* sniff save */
+int sniff_save(const char *path);
 
 /* arp poison (shadow mode) */
 int arp_poison(uint32_t target_ip, uint32_t spoofed_ip, int count);
