@@ -19,6 +19,13 @@ static void cmd_linux(const char *arg) {
     int r = vfs_file_read(n, buf, n->size, &pos);
     if (r < 0 || (size_t)r != n->size) { kfree(buf); print_err("linux: read error\n"); return; }
 
+    serial_puts("linux: size=");
+    {
+        char hx[12]; int j=0; size_t v=n->size;
+        char tmp[12]; int t=0; if(v==0){tmp[t++]='0';} while(v){tmp[t++]=(char)('0'+(v%10)); v/=10;}
+        while(t--) hx[j++]=tmp[t]; hx[j]=0; serial_puts(hx); serial_puts("\n");
+    }
+
     uint64_t entry = 0;
     uint64_t user_sp = 0;
     if (linux_elf_load(buf, (size_t)r, &entry, &user_sp) != 0) {
@@ -38,6 +45,6 @@ static void cmd_linux(const char *arg) {
     serial_puts("linux: entering\n");
     extern void linux_enter(uint64_t, uint64_t);
     linux_enter(entry, user_sp);
-    serial_puts("linux: returned to kernel\n");
+    serial_puts("linux: returned\n");
     outs("linux: done\n");
 }
