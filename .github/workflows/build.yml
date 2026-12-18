@@ -28,4 +28,4 @@ jobs:
 
       - name: Smoke test (boot + ping)
         run: |
-          python tools/qemu_test.py
+          python tools/qemu_test.py > /tmp/test.log 2>&1 || (grep -i "DBG:\|MISSING:\|linux\|elf\|LINUX" /tmp/test.log | tail -80; echo "===TAIL==="; tail -40 /tmp/test.log; exit 1)
