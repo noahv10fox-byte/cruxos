@@ -12,7 +12,7 @@ linux_syscall_entry:
 
     pushq %rax
     pushq %rbx
-    pushq $0
+    pushq %rcx
     pushq %rdx
     pushq %rsi
     pushq %rdi
@@ -20,7 +20,7 @@ linux_syscall_entry:
     pushq %r8
     pushq %r9
     pushq %r10
-    pushq $0
+    pushq %r11
     pushq %r12
     pushq %r13
     pushq %r14
@@ -49,8 +49,10 @@ linux_syscall_entry:
     popq %rbx
     popq %rax
 
-    addq $40, %rsp
-    movq user_rsp_saved(%rip), %rsp
+    popq %rcx
+    addq $8, %rsp
+    popq %r11
+    popq %rsp
     sysretq
 
 1:
