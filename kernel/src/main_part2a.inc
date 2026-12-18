@@ -22,6 +22,7 @@ static void cmd_ping(const char *arg) {
     } else {
         outs("ping: timeout\n");
     }
+    desktop_toast("ping done");
 }
 
 static void cmd_udp(const char *arg) {
