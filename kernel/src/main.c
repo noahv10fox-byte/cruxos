@@ -53,6 +53,7 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "telemetry.h"
 #include "mouse.h"
 #include "desktop.h"
+#include "crypto.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
@@ -129,13 +130,23 @@ static void cmd_help(void) {
     outs("  log level <n> - set telemetry detail level 0..3\n");
     outs("  log save <path> - dump telemetry to ramfs file\n");
     outs("  theme [light|dark] - switch desktop theme\n");
+    outs("  sniff <on|off|dump|clear> - packet capture\n");
+    outs("  scan arp [baseip] - ARP host scan\n");
+    outs("  scan ports <ip> [start-end] - TCP SYN scan\n");
+    outs("  tcp <ip> <port> <text> - TCP connect and send\n");
+    outs("  spoof arp <target> <spoofed> <count> - ARP poison (shadow)\n");
+    outs("  synflood <ip> <port> <count> - SYN flood (shadow)\n");
+    outs("  sha256 <text> - SHA-256 hash\n");
+    outs("  crc32 <text> - CRC32 hash\n");
+    outs("  crypt <enc|dec> <path> <key> - RC4 file encrypt/decrypt\n");
+    outs("  shadow <on|off> - toggle shadow mode\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.14.0\n");
+    outs("CruxOS v0.15.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 7: kernel telemetry and event bus.\n");
+    outs("Phase 11: raw network, sniff, scan, crypto, shadow toolkit.\n");
 }
 
 static void cmd_clear(void) {
@@ -562,6 +573,211 @@ static void cmd_halt(void) {
     for (;;) __asm__ volatile ("hlt");
 }
 
+
+static void cmd_sniff(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: sniff <on|off|dump|clear>\n"); return; }
+    if (strcmp(arg, "on") == 0) { sniff_on(); outs("sniff: on\n"); }
+    else if (strcmp(arg, "off") == 0) { sniff_off(); outs("sniff: off\n"); }
+    else if (strcmp(arg, "clear") == 0) { sniff_clear(); outs("sniff: cleared\n"); }
+    else if (strcmp(arg, "dump") == 0) {
+        if (sniff_count() == 0) { outs("sniff: no packets\n"); return; }
+        void snout(const char *t){ outs(t); outs("\n"); }
+        sniff_dump_text(snout);
+    } else print_err("usage: sniff <on|off|dump|clear>\n");
+}
+
+static void cmd_scan(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: scan arp [ip] | scan ports <ip> [a-b]\n"); return; }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    if (strncmp(arg, "arp", 3) == 0) {
+        const char *p = arg + 3; while (*p==' '||*p=='\t') p++;
+        uint32_t base = 0;
+        if (*p) base = net_parse_ip(p); else base = net_parse_ip("10.0.2.0");
+        uint32_t netbase = base & 0xFFFFFF00u;
+        outs("scan arp: scanning "); 
+        /* print netbase */
+        for (int k=0;k<4;k++){ char nb[4]; int ni=0; uint8_t vv=(uint8_t)((netbase>>(k*8))&0xFF); if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;} outs(nb); if(k<3) outs("."); }
+        outs("/24\n");
+        int found = 0;
+        /* scan likely hosts + small range */
+        int candidates[8] = {1,2,3,10,15,100,254,0};
+        for (int ci = 0; candidates[ci] != 0 && ci < 8; ci++) {
+            uint32_t ipu = netbase | (uint32_t)candidates[ci];
+            uint8_t mac[6];
+            if (net_arp_resolve(ipu, mac, 30) == 0) {
+                found++;
+                outs("  host: ");
+                uint32_t ip = ipu;
+                char ib[20]; int ii=0;
+                for (int k=0;k<4;k++){ char nb[4]; int ni=0; uint8_t vv=(uint8_t)((ip>>(k*8))&0xFF); if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;} for(int z=0;nb[z];z++) ib[ii++]=nb[z]; if(k<3) ib[ii++]='.'; }
+                ib[ii]=0;
+                outs(ib);
+                outs(" -> ");
+                print_mac(mac);
+                outs("\n");
+            }
+        }
+        /* also try scan_arp for count */
+        int f2=0; scan_arp(netbase, &f2);
+        outs("scan arp: found "); print_u64((uint64_t)(found>0?found:f2)); outs(" hosts\n");
+    } else if (strncmp(arg, "ports", 5) == 0) {
+        const char *p = arg + 5; while (*p==' '||*p=='\t') p++;
+        if (!*p) { print_err("usage: scan ports <ip> [start-end]\n"); return; }
+        char ipbuf[64]; int i=0;
+        while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++;
+        ipbuf[i]='\0';
+        while (*p==' '||*p=='\t') p++;
+        uint16_t s=1, e=1024;
+        if (*p) {
+            /* parse start */
+            uint16_t v=0; while (*p>='0' && *p<='9') { v=(uint16_t)(v*10+(*p-'0')); p++; }
+            if (v>0) s=v;
+            if (*p=='-') { p++; v=0; while (*p>='0' && *p<='9') { v=(uint16_t)(v*10+(*p-'0')); p++; } if (v>0) e=v; }
+        }
+        if (e < s) e = s;
+        if (e - s > 63) e = (uint16_t)(s + 63);
+        uint32_t ip = net_parse_ip(ipbuf);
+        scan_result_t res[SCAN_MAX];
+        int n = scan_ports(ip, s, e, res, SCAN_MAX);
+        if (n < 0) { outs("scan: failed\n"); return; }
+        outs("scan ports: "); outs(ipbuf); outs("\n");
+        for (int k=0;k<n;k++) {
+            /* print port and state (0 open,1 closed,2 filtered) */
+            char nb[8]; int ni=0; uint16_t vv=res[k].port; if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;}
+            outs("  "); outs(nb); outs(": ");
+            if (res[k].state==0) outs("OPEN");
+            else if (res[k].state==1) outs("CLOSED");
+            else outs("FILTERED");
+            outs(" ("); 
+            /* rtt */
+            char rb[8]; ni=0; uint64_t rv=res[k].rtt_ticks; if(rv==0) rb[ni++]='0'; while(rv>0){rb[ni++]='0'+(rv%10);rv/=10;} rb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=rb[a];rb[a]=rb[b];rb[b]=x;}
+            outs(rb); outs(" ticks)\n");
+        }
+    } else if (strncmp(arg, "udp", 3) == 0) {
+        /* scan udp <ip> <port> */
+        const char *p = arg + 3; while (*p==' '||*p=='\t') p++;
+        char ipbuf[64]; int i=0;
+        while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++;
+        ipbuf[i]='\0';
+        while (*p==' '||*p=='\t') p++;
+        uint16_t port=0; while (*p>='0' && *p<='9') { port=(uint16_t)(port*10+(*p-'0')); p++; }
+        if (!*ipbuf || port==0) { print_err("usage: scan udp <ip> <port>\n"); return; }
+        uint32_t ip = net_parse_ip(ipbuf);
+        /* send empty udp and wait */
+        int sr = net_udp_send(ip, port, 12345, "", 0);
+        if (sr < 0) outs("scan udp: sent failed\n");
+        else outs("scan udp: sent\n");
+    } else {
+        print_err("usage: scan arp | scan ports | scan udp\n");
+    }
+}
+
+static void cmd_tcp(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: tcp <ip> <port> <text>\n"); return; }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    char ipbuf[64]; int i=0;
+    const char *p = arg;
+    while (*p==' '||*p=='\t') p++;
+    while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++;
+    ipbuf[i]='\0';
+    while (*p==' '||*p=='\t') p++;
+    uint16_t port=0; while (*p>='0' && *p<='9') { port=(uint16_t)(port*10+(*p-'0')); p++; }
+    while (*p==' '||*p=='\t') p++;
+    const char *text = p;
+    if (!*ipbuf || port==0) { print_err("usage: tcp <ip> <port> <text>\n"); return; }
+    uint32_t ip = net_parse_ip(ipbuf);
+    int rtt=0;
+    int r = tcp_connect(ip, port, text, strlen(text), &rtt);
+    if (r==0) { outs("tcp: connected rtt="); print_u64((uint64_t)rtt); outs(" ticks\n"); }
+    else outs("tcp: failed\n");
+}
+
+static void cmd_sha256(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg) arg = "";
+    char out[65];
+    sha256_hex((const uint8_t*)arg, strlen(arg), out);
+    outs(out); outs("\n");
+}
+static void cmd_crc32(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg) arg = "";
+    char out[9];
+    crc32_hex((const uint8_t*)arg, strlen(arg), out);
+    outs("crc32: "); outs(out); outs("\n");
+}
+
+static void cmd_shadow(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: shadow <on|off>\n"); return; }
+    if (strcmp(arg, "on")==0) { shadow_set(1); outs("shadow: on\n"); }
+    else if (strcmp(arg, "off")==0) { shadow_set(0); outs("shadow: off\n"); }
+    else print_err("usage: shadow <on|off>\n");
+}
+
+static void cmd_crypt(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: crypt <enc|dec> <path> <key>\n"); return; }
+    char mode[8]; int mi=0;
+    const char *p = arg;
+    while (*p && *p!=' ' && *p!='\t' && mi<7) mode[mi++]=*p++;
+    mode[mi]='\0';
+    while (*p==' '||*p=='\t') p++;
+    char path[256]; int pi=0;
+    while (*p && *p!=' ' && *p!='\t' && pi<255) path[pi++]=*p++;
+    path[pi]='\0';
+    while (*p==' '||*p=='\t') p++;
+    const char *key = p;
+    if (!*mode || !*path || !*key) { print_err("usage: crypt <enc|dec> <path> <key>\n"); return; }
+    int r;
+    if (strcmp(mode,"enc")==0) r = crypto_encrypt_file(path, key);
+    else if (strcmp(mode,"dec")==0) r = crypto_decrypt_file(path, key);
+    else { print_err("usage: crypt <enc|dec> <path> <key>\n"); return; }
+    if (r==0) outs("crypt: ok\n"); else print_err("crypt: failed\n");
+}
+
+static void cmd_spoof(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || strncmp(arg,"arp",3)!=0) { print_err("usage: spoof arp <target> <spoofed> <count>\n"); return; }
+    const char *p = arg + 3; while (*p==' '||*p=='\t') p++;
+    char tbuf[64], sbuf[64]; int i=0;
+    while (*p && *p!=' ' && *p!='\t' && i<63) tbuf[i++]=*p++; tbuf[i]='\0';
+    while (*p==' '||*p=='\t') p++;
+    i=0; while (*p && *p!=' ' && *p!='\t' && i<63) sbuf[i++]=*p++; sbuf[i]='\0';
+    while (*p==' '||*p=='\t') p++;
+    int count=5; 
+    if (*p) { count=0; while (*p>='0' && *p<='9') { count=count*10+(*p-'0'); p++; } if (count<=0) count=5; }
+    if (!*tbuf || !*sbuf) { print_err("usage: spoof arp <target> <spoofed> <count>\n"); return; }
+    if (!shadow_get()) { print_err("spoof: shadow mode required (shadow on)\n"); return; }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    uint32_t tip = net_parse_ip(tbuf);
+    uint32_t sip = net_parse_ip(sbuf);
+    int r = arp_poison(tip, sip, count);
+    if (r==0) { outs("spoof: done\n"); } else print_err("spoof: failed\n");
+}
+
+static void cmd_synflood(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: synflood <ip> <port> <count>\n"); return; }
+    if (!shadow_get()) { print_err("synflood: shadow mode required\n"); return; }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    char ipbuf[64]; int i=0;
+    const char *p = arg;
+    while (*p==' '||*p=='\t') p++;
+    while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++; ipbuf[i]='\0';
+    while (*p==' '||*p=='\t') p++;
+    uint16_t port=0; while (*p>='0' && *p<='9') { port=(uint16_t)(port*10+(*p-'0')); p++; }
+    while (*p==' '||*p=='\t') p++;
+    int count=100; if (*p) { count=0; while (*p>='0' && *p<='9') { count=count*10+(*p-'0'); p++; } if (count<=0) count=100; if (count>500) count=500; }
+    if (!*ipbuf || port==0) { print_err("usage: synflood <ip> <port> <count>\n"); return; }
+    uint32_t ip = net_parse_ip(ipbuf);
+    int r = syn_flood(ip, port, count);
+    outs("synflood: sent "); print_u64((uint64_t)r); outs("\n");
+}
+
 static void process_line(void) {
     outs("\n");
     while (linelen > 0 && (line[linelen-1] == ' ' || line[linelen-1] == '\t')) linelen--;
@@ -618,6 +834,15 @@ static void process_line(void) {
     else if (strncmp(line, "log ", 4) == 0) cmd_log(line + 4);
     else if (strcmp(line, "log") == 0) cmd_log("");
     else if (strcmp(line, "halt") == 0) cmd_halt();
+    else if (strncmp(line, "sniff", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_sniff(a); }
+    else if (strncmp(line, "scan", 4) == 0) { const char *a = line + 4; while (*a == ' ') a++; cmd_scan(a); }
+    else if (strncmp(line, "tcp", 3) == 0) { const char *a = line + 3; while (*a == ' ') a++; cmd_tcp(a); }
+    else if (strncmp(line, "spoof", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_spoof(a); }
+    else if (strncmp(line, "synflood", 8) == 0) { const char *a = line + 8; while (*a == ' ') a++; cmd_synflood(a); }
+    else if (strncmp(line, "sha256", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_sha256(a); }
+    else if (strncmp(line, "crc32", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_crc32(a); }
+    else if (strncmp(line, "crypt", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_crypt(a); }
+    else if (strncmp(line, "shadow", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_shadow(a); }
     else {
         print_err("unknown command: ");
         outs(line);
@@ -648,7 +873,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.14.0\n");
+    serial_puts("CruxOS v0.15.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
