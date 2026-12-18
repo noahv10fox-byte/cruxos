@@ -29,7 +29,7 @@ $(KERNEL): $(OBJS) kernel/include/font8x8.h kernel/include/user_hello_blob.h
 	mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
-build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h kernel/include/user_hello_blob.h
+build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h kernel/include/user_hello_blob.h kernel/assets/wallpapers_pack.h
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -55,6 +55,11 @@ $(USER_ELF): user/hello.c
 
 kernel/include/user_hello_blob.h: $(USER_ELF)
 	python3 tools/gen_blob.py $(USER_ELF) $@
+
+kernel/assets/wallpapers_pack.h: tools/gen_wallpapers.py
+	mkdir -p kernel/assets
+	python3 tools/gen_wallpapers.py
+
 
 $(IMAGE): $(KERNEL) $(LIMINE_DIR)
 	rm -rf iso_root

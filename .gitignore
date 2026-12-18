@@ -9,3 +9,6 @@ kernel/include/font8x8.h
 
 # generated user blob header
 kernel/include/user_hello_blob.h
+
+# generated wallpaper header
+kernel/assets/wallpapers_pack.h
