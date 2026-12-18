@@ -396,6 +396,19 @@ static void handle_ip(const uint8_t *payload, size_t len) {
                We match on dst_port of response == our src port. */
             last_tcp_dst_port = (uint16_t)((data[2]<<8)|data[3]);
             last_tcp_flags = data[13];
+            /* capture any TCP payload for http_get */
+            uint8_t _tcphl = (uint8_t)((data[12] >> 4) * 4);
+            if (_tcphl < 20) _tcphl = 20;
+            if (_tcphl <= dlen) {
+                size_t _plen = dlen - _tcphl;
+                if (_plen > 0) {
+                    size_t _cp = _plen;
+                    if (_cp > sizeof(tcp_resp_buf)) _cp = sizeof(tcp_resp_buf);
+                    memcpy_u8(tcp_resp_buf, data + _tcphl, _cp);
+                    tcp_resp_len = (int)_cp;
+                    tcp_resp_ready = 1;
+                }
+            }
         }
     }
 }
@@ -753,7 +766,7 @@ static uint16_t tcp_checksum(const uint8_t *src_ip, const uint8_t *dst_ip,
     return (uint16_t)(~sum);
 }
 
-static int tcp_send_syn(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port, uint32_t seq) {
+int tcp_send_syn(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port, uint32_t seq) {
     uint8_t pkt[60];
     for (int i = 0; i < 60; i++) pkt[i] = 0;
     /* tcp header */
@@ -797,6 +810,11 @@ volatile uint8_t last_tcp_flags = 0;
 volatile uint32_t last_tcp_src_ip = 0;
 volatile uint32_t tcp_rx_seq = 0;
 
+/* Phase 13: captured TCP response payload */
+volatile int tcp_resp_ready = 0;
+volatile int tcp_resp_len = 0;
+uint8_t tcp_resp_buf[512];
+
 /* Phase 12: scan state for the Sombra desktop window */
 #define SCAN_ARP_MAX 32
 static struct { uint32_t ip; uint8_t mac[6]; } scan_arp_last[SCAN_ARP_MAX];
@@ -823,6 +841,29 @@ void scan_last_arp_get(int idx, uint32_t *ip, uint8_t mac[6]) {
 static scan_result_t scan_port_last[SCAN_PORT_MAX];
 static int scan_port_last_n = 0;
 int scan_last_port_count(void) { return scan_port_last_n; }
+
+/* Phase 13: tcp response clear */
+void tcp_resp_clear(void) { tcp_resp_ready = 0; tcp_resp_len = 0; }
+
+/* Phase 13: arp cache dump helpers */
+int arp_cache_count(void) {
+    int n = 0;
+    for (int i = 0; i < ARP_CACHE; i++) if (arp_cache[i].used) n++;
+    return n;
+}
+int arp_cache_get_entry(int idx, uint32_t *ip, uint8_t mac[6]) {
+    int cur = 0;
+    for (int i = 0; i < ARP_CACHE; i++) {
+        if (!arp_cache[i].used) continue;
+        if (cur == idx) {
+            if (ip) *ip = (uint32_t)arp_cache[i].ip[0] | ((uint32_t)arp_cache[i].ip[1] << 8) | ((uint32_t)arp_cache[i].ip[2] << 16) | ((uint32_t)arp_cache[i].ip[3] << 24);
+            if (mac) for (int k = 0; k < 6; k++) mac[k] = arp_cache[i].mac[k];
+            return 0;
+        }
+        cur++;
+    }
+    return -1;
+}
 int scan_last_port_get(int idx, uint16_t *port, int *state, int *rtt) {
     if (idx < 0 || idx >= scan_port_last_n) return -1;
     if (port) *port = scan_port_last[idx].port;
@@ -896,7 +937,7 @@ int scan_arp(uint32_t base_ip, int *found_count) {
 }
 
 /* tcp send payload segment with given flags */
-static int tcp_send_seg(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port,
+int tcp_send_seg(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port,
                         uint32_t seq, uint8_t flags, const void *data, size_t len) {
     uint8_t pkt[320];
     if (len > 280) len = 280;
