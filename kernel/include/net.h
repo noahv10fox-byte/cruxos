@@ -47,6 +47,20 @@ int sniff_count(void);
 const sniff_pkt_t *sniff_get(int idx);
 void sniff_dump_text(void (*out)(const char*));
 
+/* Phase 12: filter (proto: 0=any,6=tcp,17=udp,1=icmp; ip 0=any) */
+void sniff_set_filter(uint8_t proto, uint32_t ip);
+void sniff_get_filter(uint8_t *proto, uint32_t *ip);
+int sniff_match(const sniff_pkt_t *p);
+
+/* scan state for UI */
+void scan_reset_arp(void);
+void scan_record_arp(uint32_t ip, const uint8_t mac[6]);
+int scan_last_arp_count(void);
+void scan_last_arp_get(int idx, uint32_t *ip, uint8_t mac[6]);
+int scan_last_port_count(void);
+int scan_last_port_get(int idx, uint16_t *port, int *state, int *rtt);
+
+
 /* raw send: build ethernet frame manually */
 int net_raw_send(const uint8_t *dst_mac, uint16_t eth_type, const void *payload, size_t plen);
 
