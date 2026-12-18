@@ -33,6 +33,8 @@ static void process_line(void) {
     else if (strcmp(line, "mem") == 0) cmd_mem();
     else if (strcmp(line, "fps") == 0) cmd_fps();
     else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
+    else if (strcmp(line, "time") == 0 || strcmp(line, "date") == 0) cmd_time();
+    else if (strcmp(line, "rand") == 0) cmd_rand();
     else if (strcmp(line, "tasks") == 0 || strcmp(line, "ps") == 0) cmd_tasks();
     else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
     else if (strcmp(line, "vm") == 0) cmd_vm();
