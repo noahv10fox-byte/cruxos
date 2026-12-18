@@ -1,62 +1,61 @@
-static void cmd_tcp(const char *arg) {
+static void cmd_traceroute(const char *arg) {
     while (arg && (*arg==' '||*arg=='\t')) arg++;
-    if (!arg || !*arg) { print_err("usage: tcp <ip> <port> <text>\n"); return; }
+    if (!arg || !*arg) { print_err("usage: traceroute <ip>\n"); return; }
     if (!net_present()) { outs("net: no NIC found\n"); return; }
     char ipbuf[64]; int i=0;
     const char *p = arg;
     while (*p==' '||*p=='\t') p++;
-    while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++;
-    ipbuf[i]='\0';
-    while (*p==' '||*p=='\t') p++;
-    uint16_t port=0; while (*p>='0' && *p<='9') { port=(uint16_t)(port*10+(*p-'0')); p++; }
-    while (*p==' '||*p=='\t') p++;
-    const char *text = p;
-    if (!*ipbuf || port==0) { print_err("usage: tcp <ip> <port> <text>\n"); return; }
+    while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++; ipbuf[i]='\0';
+    if (!*ipbuf) { print_err("usage: traceroute <ip>\n"); return; }
     uint32_t ip = net_parse_ip(ipbuf);
-    int rtt=0;
-    int r = tcp_connect(ip, port, text, strlen(text), &rtt);
-    if (r==0) {
-        outs("tcp: connected rtt="); print_u64((uint64_t)rtt); outs(" ticks\n");
-        if (tcp_last_got_response()) outs("tcp: response received\n");
-        else outs("tcp: timeout (no response)\n");
+    outs("traceroute: to "); outs(ipbuf); outs("\n");
+    for (int hop = 1; hop <= 5; hop++) {
+        uint32_t rip = 0; int rtype = -1; int rtt = 0;
+        int r = net_ping_ttl(ip, (uint8_t)hop, &rtt, &rip, &rtype);
+        outs("  hop ");
+        char htmp[8]; int hi=0; int hv=hop; if(hv==0) htmp[hi++]='0'; while(hv>0){htmp[hi++]='0'+(hv%10);hv/=10;} htmp[hi]='\0'; for(int a=0,b=hi-1;a<b;a++,b--){char x=htmp[a];htmp[a]=htmp[b];htmp[b]=x;} outs(htmp); outs(": ");
+        if (r == 0) {
+            char tmp[16]; int tbi=0;
+            uint32_t v=rip;
+            for (int k=0;k<4;k++){ char nb[4]; int ni=0; uint8_t vv=(uint8_t)((v>>(k*8))&0xFF); if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;} for(int z=0;nb[z];z++) tmp[tbi++]=nb[z]; if(k<3) tmp[tbi++]='.'; }
+            tmp[tbi]='\0'; outs(tmp);
+            outs(" rtt="); print_u64((uint64_t)rtt); outs(" ticks\n");
+            if (rip == ip) break;
+        } else {
+            outs("* timeout\n");
+        }
     }
-    else outs("tcp: failed\n");
 }
 
-static void cmd_dns(const char *arg) {
+static void cmd_ports(const char *arg) {
     while (arg && (*arg==' '||*arg=='\t')) arg++;
-    if (!arg || !*arg) { print_err("usage: dns <ip> [name] | nslookup <name>\n"); return; }
+    if (!arg || !*arg) { print_err("usage: ports <ip> [start-end]\n"); return; }
     if (!net_present()) { outs("net: no NIC found\n"); return; }
-    /* parse: optional ip then name; if first token looks like ip, use as server, else default 10.0.2.3 */
-    char first[64]; int i=0;
+    char ipbuf[64]; int i=0;
     const char *p = arg;
     while (*p==' '||*p=='\t') p++;
-    while (*p && *p!=' ' && *p!='\t' && i<63) first[i++]=*p++; first[i]='\0';
+    while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++; ipbuf[i]='\0';
     while (*p==' '||*p=='\t') p++;
-    uint32_t server = net_parse_ip("10.0.2.3");
-    const char *name = first;
-    /* if first contains a dot and digits (ip-like) and there's a following token, treat first as ip */
-    if (*p && (first[0]>='0' && first[0]<='9')) {
-        /* check if first has 3 dots */
-        int dots=0; for (int k=0; first[k]; k++) if (first[k]=='.') dots++;
-        if (dots==3) { server = net_parse_ip(first); name = p; }
+    uint16_t start = 1, end = 32;
+    if (*p) {
+        uint16_t v=0; while (*p>='0' && *p<='9') { v=(uint16_t)(v*10+(*p-'0')); p++; }
+        if (v>0) start=v;
+        while (*p==' '||*p=='-'||*p=='\t') p++;
+        v=0; while (*p>='0' && *p<='9') { v=(uint16_t)(v*10+(*p-'0')); p++; }
+        if (v>=start) end=v;
+        if (end-start > 64) end = (uint16_t)(start+64);
     }
-    if (!*name) { print_err("usage: dns <ip> [name]\n"); return; }
-    /* trim name */
-    char nbuf[128]; int ni=0;
-    while (name[ni] && name[ni]!=' ' && name[ni]!='\t' && ni<127) { nbuf[ni]=name[ni]; ni++; }
-    nbuf[ni]=0;
-    char resp[128]; resp[0]=0;
-    int rtt=0;
-    int r = dns_query(server, nbuf, resp, sizeof(resp), &rtt);
-    if (r==0) {
-        outs(resp); outs(" (rtt="); 
-        char tmp[16]; int ti=0; uint64_t v=(uint64_t)rtt; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); outs(" ticks)\n");
-    } else if (r==-2) {
-        outs("dns: timeout (no response)\n");
-    } else if (r==-3) {
-        outs(resp); outs("\n");
-    } else {
-        outs("dns: query failed\n");
+    uint32_t ip = net_parse_ip(ipbuf);
+    scan_result_t res[64];
+    int nr = scan_ports(ip, start, end, res, 64);
+    outs("ports: scanned "); print_u64(end-start+1); outs(" open=");
+    int openn=0;
+    for (int k=0;k<nr;k++) if (res[k].state==0) openn++;
+    print_u64((uint64_t)openn); outs("\n");
+    for (int k=0;k<nr;k++) {
+        if (res[k].state==0) {
+            outs("  "); print_u64(res[k].port); outs(" OPEN rtt="); print_u64((uint64_t)res[k].rtt_ticks); outs(" ticks\n");
+        }
     }
+    if (openn==0) outs("  (none)\n");
 }
