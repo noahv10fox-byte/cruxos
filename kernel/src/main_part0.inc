@@ -147,6 +147,8 @@ static void cmd_help(void) {
     outs("  tcp <ip> <port> <text> - TCP connect and send\n");
     outs("  spoof arp <target> <spoofed> <count> - ARP poison (shadow)\n");
     outs("  synflood <ip> <port> <count> - SYN flood (shadow)\n");
+    outs("  traceroute <ip> - 5 hops max, bounded\n");
+    outs("  ports <ip> [start-end] - small port scan summary\n");
     outs("  sha256 <text> - SHA-256 hash\n");
     outs("  crc32 <text> - CRC32 hash\n");
     outs("  crypt <enc|dec> <path> <key> - RC4 file encrypt/decrypt\n");
@@ -155,9 +157,9 @@ static void cmd_help(void) {
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.19.0\n");
+    outs("CruxOS v0.20.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 15: macOS visuals, DNS/recon/crack, shadow tools.\n");
+    outs("Phase 16: macOS visuals, traceroute, ports.\n");
 }
 
 static void cmd_clear(void) {
