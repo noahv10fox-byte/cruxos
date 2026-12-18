@@ -54,22 +54,24 @@ static void *memset_local(void *d, int v, size_t n) {
 }
 
 int linux_elf_load(const void *data, size_t size, uint64_t *entry_out, uint64_t *stack_top_out) {
-    if (size < sizeof(Elf64_Ehdr)) return -1;
+    serial_puts("linux_elf: enter\n");
+    if (size < sizeof(Elf64_Ehdr)) { serial_puts("linux_elf: small\n"); return -1; }
     const Elf64_Ehdr *eh = (const Elf64_Ehdr *)data;
     if (eh->e_ident[0] != 0x7f || eh->e_ident[1] != 'E' ||
-        eh->e_ident[2] != 'L' || eh->e_ident[3] != 'F') return -1;
-    if (eh->e_ident[4] != ELFCLASS64) { serial_puts("linux_elf: not 64\n"); return -1; }
-    if (eh->e_machine != EM_X86_64) { serial_puts("linux_elf: bad mach\n"); return -1; }
-    if (eh->e_type != ET_EXEC && eh->e_type != 3) { serial_puts("linux_elf: bad type\n"); return -1; }
-    if (eh->e_phentsize < sizeof(Elf64_Phdr)) { serial_puts("linux_elf: phentsize\n"); return -1; }
-    if (eh->e_phoff + (uint64_t)eh->e_phnum * (uint64_t)eh->e_phentsize > size) { serial_puts("linux_elf: phdr oob\n"); return -1; }
+        eh->e_ident[2] != 'L' || eh->e_ident[3] != 'F') { serial_puts("linux_elf: mag\n"); return -1; }
+    if (eh->e_ident[4] != ELFCLASS64) { serial_puts("linux_elf: 64\n"); return -1; }
+    if (eh->e_machine != EM_X86_64) { serial_puts("linux_elf: mach\n"); return -1; }
+    if (eh->e_type != ET_EXEC && eh->e_type != 3) { serial_puts("linux_elf: type\n"); return -1; }
+    if (eh->e_phentsize < sizeof(Elf64_Phdr)) { serial_puts("linux_elf: phsz\n"); return -1; }
+    if (eh->e_phoff + (uint64_t)eh->e_phnum * (uint64_t)eh->e_phentsize > size) { serial_puts("linux_elf: poob\n"); return -1; }
+    serial_puts("linux_elf: hdr ok\n");
 
     for (int i = 0; i < eh->e_phnum; i++) {
         const Elf64_Phdr *ph = (const Elf64_Phdr *)((const char *)data + eh->e_phoff + i * eh->e_phentsize);
         if (ph->p_type != PT_LOAD) continue;
         if (ph->p_memsz == 0) continue;
-        if (ph->p_filesz > ph->p_memsz) return -1;
-        if (ph->p_offset + ph->p_filesz > size) return -1;
+        if (ph->p_filesz > ph->p_memsz) { serial_puts("linux_elf: f>m\n"); return -1; }
+        if (ph->p_offset + ph->p_filesz > size) { serial_puts("linux_elf: soob\n"); return -1; }
 
         uint64_t seg_vaddr = ph->p_vaddr;
         uint64_t seg_memsz = ph->p_memsz;
@@ -84,7 +86,7 @@ int linux_elf_load(const void *data, size_t size, uint64_t *entry_out, uint64_t 
 
         for (uint64_t va = vstart; va < vend; va += 0x1000ULL) {
             void *fr = pmm_alloc_frame();
-            if (!fr) return -1;
+            if (!fr) { serial_puts("linux_elf: nofrm\n"); return -1; }
             memset_local(fr, 0, 0x1000);
 
             uint64_t page_end = va + 0x1000ULL;
@@ -101,12 +103,13 @@ int linux_elf_load(const void *data, size_t size, uint64_t *entry_out, uint64_t 
             vm_map(va, (uint64_t)fr - pmm_hhdm_offset(), flags);
         }
     }
+    serial_puts("linux_elf: segs ok\n");
 
     uint64_t stack_top = 0x00007f0000000000ULL;
     uint64_t stack_base = stack_top - 8 * 0x1000ULL;
     for (uint64_t va = stack_base; va < stack_top; va += 0x1000ULL) {
         void *fr = pmm_alloc_frame();
-        if (!fr) return -1;
+        if (!fr) { serial_puts("linux_elf: no stk\n"); return -1; }
         memset_local(fr, 0, 0x1000);
         vm_map(va, (uint64_t)fr - pmm_hhdm_offset(), VM_PRESENT | VM_WRITE | VM_USER);
     }
@@ -135,5 +138,6 @@ int linux_elf_load(const void *data, size_t size, uint64_t *entry_out, uint64_t 
     if (entry_out) *entry_out = eh->e_entry;
     if (stack_top_out) *stack_top_out = sp;
 
+    serial_puts("linux_elf: ok\n");
     return 0;
 }
