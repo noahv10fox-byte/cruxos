@@ -1,4 +1,7 @@
 #include "main_part0.inc"
+#include "main_part0b1a.inc"
+#include "main_part0b1b.inc"
+#include "main_part0b2.inc"
 #include "main_part1a.inc"
 #include "main_part1b.inc"
 #include "main_part2a.inc"
