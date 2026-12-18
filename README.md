@@ -3,7 +3,7 @@
 CruxOS is a small, self-made operating system project written in C and x86_64 assembly.
 It is freestanding (no Linux, no libc) and boots on QEMU with the Limine bootloader.
 
-Current release: v0.13.0.
+Current release: v0.14.0.
 
 ## What this is (and is not)
 
@@ -21,7 +21,8 @@ Current release: v0.13.0.
 - Phase 6: Network (PCI, e1000, ARP, IPv4, ICMP, UDP) (v0.10.0).
 - Phase 7: Kernel telemetry and event bus.
 - Phase 8: Visual desktop.
-- Phase 9: Light/Dark themes, real PIT, animations and visual polish (this release).
+- Phase 9: Light/Dark themes, real PIT, animations and visual polish.
+- Phase 10: Visual overhaul (8x16 font, real framebuffer, icons, window controls, animations) (this release).
 
 ## Build and run
 

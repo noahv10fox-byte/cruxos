@@ -1,6 +1,6 @@
 # CruxOS design (Phase 9)
 
-Current release: v0.13.0.
+Current release: v0.14.0.
 
 ## Overview
 
@@ -127,3 +127,19 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 - [Limine](https://codeberg.org/Limine/Limine) bootloader (BSD-2-Clause). The
   binary release is downloaded at build time; it is not stored in this repo.
 - Limine C headers (`limine.h`) are used under their license.
+
+## Desktop (Phase 10)
+
+- 8x16 bitmap font (doubled vertically from the 8x8 glyph set) used for the
+  terminal, menubar, windows and boot splash; all ASCII 32-126 render cleanly.
+- Real framebuffer: Limine request kept as-is; back buffer stride fixed to the
+  framebuffer width in pixels; 24bpp and BGR masks are converted during flush.
+- Wallpaper: vertical gradient with dithering, sun/moon, mountains and ground.
+- Code-drawn icons: terminal, info, gears, trash, folder in dock and menus.
+- Windows: soft multi-layer alpha shadow, rounded corners (integer sqrt),
+  1px border, red/yellow/green control buttons (close, minimize, maximize),
+  drag, resize grip, open/close scale animation.
+- Compositor: single back buffer, full flush per frame; dirty-rect helper
+  available for partial updates. Desktop renders every ~3 PIT ticks (~33 fps).
+- RAM: one back buffer (width*height*4 bytes) plus a small glyph buffer; no
+  extra framebuffers or off-screen surfaces.
