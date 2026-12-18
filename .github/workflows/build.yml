@@ -24,7 +24,7 @@ jobs:
         run: |
           set -o pipefail
           make clean > /tmp/clean.log 2>&1 || true
-          make -j"$(nproc)" 2>&1 | tail -120
+          make -j"$(nproc)" > /tmp/build.log 2>&1 && echo BUILD_OK || (tail -20 /tmp/build.log; exit 1)
 
       - name: Smoke test (boot + ping)
         run: |
