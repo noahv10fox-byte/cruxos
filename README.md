@@ -3,7 +3,7 @@
 CruxOS is a small, self-made operating system project written in C and x86_64 assembly.
 It is freestanding (no Linux, no libc) and boots on QEMU with the Limine bootloader.
 
-Current release: v0.15.0.
+Current release: v0.16.0.
 
 ## What this is (and is not)
 
@@ -21,7 +21,10 @@ Current release: v0.15.0.
 - Phase 6: Network (PCI, e1000, ARP, IPv4, ICMP, UDP) (v0.10.0).
 - Phase 7: Kernel telemetry and event bus.
 - Phase 8: Visual desktop.
-- Phase 9: Light/Dark themes, real PIT, animations and visual polish (this release).
+- Phase 9: Light/Dark themes, real PIT, animations and visual polish.
+- Phase 10: (previous).
+- Phase 11: Raw network, sniff/scan/crypto/shadow toolkit (v0.15.0).
+- Phase 12: Sombra desktop app, macOS polish, richer scan/sniff/tcp (v0.16.0).
 
 ## Build and run
 
@@ -42,6 +45,11 @@ The Makefile downloads the Limine binary release (v8.x) automatically on first b
 - `mem`   - PMM/heap usage
 - `ticks` - PIT tick count
 - `theme [light|dark]` - switch desktop theme
+- `sniff <on|off|dump|clear|filter ...>` - packet capture
+- `scan arp [baseip]` - ARP host scan
+- `scan ports <ip> [a-b]` - TCP SYN scan (capped)
+- `tcp <ip> <port> <text>` - TCP connect and send
+- `shadow <on|off>` - toggle shadow mode
 
 See `tools/qemu_test.py` for the CI smoke test.
 
@@ -54,3 +62,9 @@ Black-hat toolkit inside the kernel (Shadow mode gated):
 - Offensive (shadow mode): `spoof arp`, `synflood`.
 - Crypto: `sha256`, `crc32`, `crypt enc|dec <path> <key>` (RC4).
 - Toggle: `shadow on|off`.
+
+## Phase 12 (v0.16.0)
+
+- Sombra desktop app: dock icon, draggable/minimizable window with red/yellow/green buttons, shows shadow mode, sniff counters and recent scan results.
+- Visual polish: cleaner borders, menu bar, dock hover, desktop render on timer, theme toggle.
+- Network tools: `scan arp` bounded sweep, `scan ports` larger range with time cap, `sniff filter <tcp|udp|icmp|ip|clear>`, `tcp` sends payload and reports response/timeout.
