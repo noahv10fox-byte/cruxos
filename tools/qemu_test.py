@@ -99,6 +99,9 @@ needed = ["CruxOS v0.22.0", "crux>", "help", "mem", "ticks", "traceroute", "port
 for n in needed:
     if n.lower() not in text.lower():
         print("MISSING:", n)
-        print(text[-2000:])
+        for line in text.splitlines():
+            if "linux" in line.lower() or "elf" in line.lower():
+                print("DBG:", line)
+        print(text[-500:])
         sys.exit(1)
 print("ALL TESTS PASSED")
