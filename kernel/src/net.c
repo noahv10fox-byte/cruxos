@@ -252,11 +252,10 @@ static int ip_send(const uint8_t *dst_ip, uint8_t proto,
     uint8_t dst_mac[6];
     if (!arp_cache_get(next_hop, dst_mac)) {
         arp_send_request(next_hop);
-        uint64_t start = pit_ticks();
-        while ((int)(pit_ticks() - start) < 200) {
+        for (int spin = 0; spin < 400000; spin++) {
             net_poll();
             if (arp_cache_get(next_hop, dst_mac)) break;
-            __asm__ volatile ("hlt");
+            __asm__ volatile ("pause");
         }
         if (!arp_cache_get(next_hop, dst_mac)) return -2;
     }
@@ -472,11 +471,11 @@ int net_arp_resolve(uint32_t ip_u32, uint8_t *mac_out, int timeout_ticks) {
     ip[3] = (uint8_t)((ip_u32 >> 24) & 0xFF);
     if (arp_cache_get(ip, mac_out)) return 0;
     arp_send_request(ip);
-    uint64_t start = pit_ticks();
-    while ((int)(pit_ticks() - start) < timeout_ticks) {
+    int spins = (timeout_ticks > 0 ? timeout_ticks : 1) * 2000;
+    for (int spin = 0; spin < spins; spin++) {
         net_poll();
         if (arp_cache_get(ip, mac_out)) return 0;
-        __asm__ volatile ("hlt");
+        __asm__ volatile ("pause");
     }
     return -1;
 }
@@ -511,15 +510,14 @@ int net_ping(uint32_t ip_u32, int *rtt_ticks) {
         return -2;
     }
 
-    uint64_t start = pit_ticks();
-    while ((int)(pit_ticks() - start) < 200) {
+    for (int spin = 0; spin < 400000; spin++) {
         net_poll();
         if (ping_got) {
             ping_waiting = 0;
             if (rtt_ticks) *rtt_ticks = ping_rtt;
             return 0;
         }
-        __asm__ volatile ("hlt");
+        __asm__ volatile ("pause");
     }
     ping_waiting = 0;
     return -3;
@@ -778,25 +776,20 @@ int scan_ports(uint32_t ip, uint16_t start, uint16_t end, scan_result_t *results
     for (uint16_t port = start; port <= end && nres < maxres; port++) {
         uint64_t t0 = pit_ticks();
         tcp_send_syn(ip, port, 40000 + (port % 1000), seqbase + port);
-        /* wait for response up to 8 ticks */
+        /* wait for response (bounded poll budget, no reliance on timer IRQs) */
         int state = 2; /* 2 = filtered/timeout */
-        uint64_t startt = pit_ticks();
-        while ((int)(pit_ticks() - startt) < 8) {
+        extern volatile uint16_t last_tcp_dst_port;
+        extern volatile uint8_t last_tcp_flags;
+        extern volatile uint32_t last_tcp_src_ip;
+        for (int spin = 0; spin < 16000; spin++) {
             net_poll();
-            /* check sniff? Instead check arp? We need tcp response detection.
-             * We'll detect via a simple global: last_tcp_src_port/dst_port/flags.
-             */
-            /* We'll use a global tcp response tracker */
-            extern volatile uint16_t last_tcp_dst_port;
-            extern volatile uint8_t last_tcp_flags;
-            extern volatile uint32_t last_tcp_src_ip;
-            if (last_tcp_dst_port == (40000 + (port % 1000)) && (pit_ticks() - startt) > 0) {
+            if (last_tcp_dst_port == (40000 + (port % 1000))) {
                 /* response received */
                 if (last_tcp_flags & 0x12) { state = 0; } /* SYN-ACK => open */
                 else if (last_tcp_flags & 0x04) { state = 1; } /* RST => closed */
                 break;
             }
-            __asm__ volatile("hlt");
+            __asm__ volatile("pause");
         }
         int rtt = (int)(pit_ticks() - t0);
         results[nres].port = port;
@@ -836,12 +829,11 @@ int tcp_connect(uint32_t ip, uint16_t port, const void *data, size_t len, int *r
     uint16_t sp = 50000;
     tcp_send_syn(ip, port, sp, 2000);
     /* wait syn-ack */
-    uint64_t startt = pit_ticks();
     int ok = 0;
-    while ((int)(pit_ticks() - startt) < 200) {
+    for (int spin = 0; spin < 400000; spin++) {
         net_poll();
         if (last_tcp_dst_port == sp && (last_tcp_flags & 0x12)) { ok = 1; break; }
-        __asm__ volatile("hlt");
+        __asm__ volatile("pause");
     }
     if (rtt_ticks) *rtt_ticks = (int)(pit_ticks() - t0);
     return ok ? 0 : -1;
