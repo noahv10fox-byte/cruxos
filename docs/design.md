@@ -1,13 +1,13 @@
 # CruxOS Design
 
-v0.20.0. Freestanding x86_64 OS, Limine boot, QEMU target.
+v0.21.0. Freestanding x86_64 OS, Limine boot, QEMU target.
 
 ## Arch
 - Kernel: C + asm, no libc. PMM, heap, IDT, PIT, scheduler, VFS, net (e1000).
-- Desktop: framebuffer compositor, windows, dock, menubar, toast.
+- Desktop: framebuffer compositor, windows, dock, menubar, toast, embedded wallpapers.
 - Shell: commands listed in README.
 
-## Phase 16 additions
-- Visual: easing transitions (open/close/min/restore), resize by right/bottom/corner edges, Alt+Tab/F1 cycle with indicator overlay, clickable desktop icons (Files, Terminal), working Crux dropdown menu (About, open apps, theme, shut down), fading toast, ~30fps render, RAM in Activity and mem.
-- Black hat: traceroute (5 hops max, bounded), ports (small range scan summary).
-- Limits: traceroute collapses hops under QEMU slirp; ports default range 1-32; no real intermediate-hop ICMP time-exceeded handling.
+## Phase 17 additions
+- Visual: dock magnification with easing and hover labels, window snapping (top maximize, left/right half), animated Crux dropdown menu, finer shadows/rounded corners, time-based render with fps counter, Activity shows fps + PMM/heap RAM, 16 embedded wallpapers (default 02-min-prompt), `wallpaper <n>` and `fps` commands.
+- Black hat: `banner <ip> <port>` / `banner show` (bounded TCP read), `sniff save <path>` / `sniff clear` (captures+counters).
+- Limits: wallpapers nearest-neighbor scaled; banner reads up to bounded bytes; sniff save writes captured summary to VFS.
