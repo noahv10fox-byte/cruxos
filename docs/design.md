@@ -1,4 +1,4 @@
-# CruxOS design (Phase 11)
+# CruxOS design (Phase 9)
 
 Current release: v0.15.0.
 
@@ -144,30 +144,36 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 - RAM: one back buffer (width*height*4 bytes) plus a small glyph buffer; no
   extra framebuffers or off-screen surfaces.
 
+## Phase 11: black-hat toolkit inside the kernel
 
-## Desktop (Phase 11)
+CruxOS v0.15.0 ships an attacker toolkit running in kernel space, behind a
+Shadow mode gate. All code is C, freestanding, x86_64.
 
-Phase 11 adds a "Sombra/Toolkit" concept: raw network capabilities, packet sniffer,
-ARP/TCP SYN scans, ARP poison and SYN flood (gated behind shadow mode), TCP connect
-client, SHA-256/CRC32/RC4 crypto primitives, file encryption in ramfs, and a shadow
-mode toggle. Shell commands: sniff, scan, tcp, spoof, synflood, sha256, crc32, crypt,
-shadow. All offensive tools require shadow mode (shadow on).
+### Raw network and sniffer
+- `net_raw_send`, `net_raw_ip_send` build and send Ethernet/IP frames by hand.
+- `sniff on|off|dump|clear`: circular buffer of 64 captured packets with tick
+  timestamp, src/dst MAC, IP, ports, protocol, length and a hex+ASCII dump.
+- Captured from `net_poll()` for every received frame.
 
-## Raw network (Phase 11)
+### Scanning
+- `scan arp [base]`: ARP sweep of a /24, prints responding hosts and MACs.
+- `scan ports <ip> [start-end]`: TCP SYN scan with real SYN/SYN-ACK/RST and
+  per-port RTT in PIT ticks; up to 64 ports per run.
+- `scan udp <ip> <port>`: UDP probe.
+- `tcp <ip> <port> <text>`: client connect and send.
 
-- Raw Ethernet frame send (net_raw_send) with manual checksums.
-- Packet sniffer: circular buffer of 64 packets with timestamp, summary, hex+ASCII dump.
-  Commands: sniff on/off/dump/clear.
-- ARP scan: discovers hosts on /24 subnet.
-- TCP SYN scan: SYN/SYN-ACK/RST detection with RTT in PIT ticks.
-- TCP connect client: SYN, wait for SYN-ACK, send data.
-- ARP poison: sends spoofed ARP replies (shadow mode only).
-- SYN flood: limited count with counter and stop (shadow mode only).
+### Offensive tools (Shadow mode only)
+- `shadow on|off` toggles Shadow mode.
+- `spoof arp <target> <spoofed> <count>`: sends forged ARP replies.
+- `synflood <ip> <port> <count>`: limited SYN flood (max 500), with pacing.
 
-## Crypto (Phase 11)
+### Crypto
+- `sha256 <text>`, `crc32 <text>`.
+- `crypt enc|dec <path> <key>`: RC4 stream cipher on a ramfs file (symmetric).
+- Verified with the SHA-256 vector for "abc".
 
-- SHA-256 (from scratch, verified against standard test vectors).
-- CRC32 (standard polynomial).
-- RC4 stream cipher (symmetric, used for file encryption).
-- File encryption/decryption in ramfs: crypto encrypt/decrypt <path> <key>.
-- Commands: sha256 <text>, crc32 <text>, crypt <enc|dec> <path> <key>.
+### Limits
+- No TLS, no real TCP connection state machine (SYN scan only).
+- Offensive tools require Shadow mode; disabled by default.
+- Sniffer captures received frames only.
+- Scan timeouts are short; slow hosts may be missed.
