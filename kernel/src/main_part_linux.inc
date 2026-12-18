@@ -38,6 +38,7 @@ static void cmd_linux(const char *arg) {
     void *kstack = pmm_alloc_contiguous(4);
     if (kstack) {
         tss_set_rsp0((uint64_t)kstack + 4 * 0x1000ULL);
+        linux_kstack_top = (uint64_t)kstack + 4 * 0x1000ULL;
     }
 
     user_mode_active = 1;

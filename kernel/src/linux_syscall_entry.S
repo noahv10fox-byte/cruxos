@@ -2,7 +2,7 @@
 .type linux_syscall_entry, @function
 linux_syscall_entry:
     movq %rsp, user_rsp_saved(%rip)
-    movq kernel_rsp_saved(%rip), %rsp
+    movq linux_kstack_top(%rip), %rsp
 
     pushq $0x1b
     pushq user_rsp_saved(%rip)
