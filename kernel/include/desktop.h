@@ -15,3 +15,6 @@ int desktop_get_theme(void);
 int desktop_active(void);
 void desktop_set_active(int v);
 void desktop_term_putc(char c);
+void desktop_toast(const char *msg);
+void desktop_focus(int idx);
+void desktop_shutdown(void);
