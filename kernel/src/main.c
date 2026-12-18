@@ -597,14 +597,16 @@ static void cmd_scan(const char *arg) {
         if (*p) base = net_parse_ip(p); else base = net_parse_ip("10.0.2.0");
         uint32_t netbase = base & 0x00FFFFFFu;
         outs("scan arp: scanning "); 
+        /* print netbase */
         for (int k=0;k<4;k++){ char nb[4]; int ni=0; uint8_t vv=(uint8_t)((netbase>>(k*8))&0xFF); if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;} outs(nb); if(k<3) outs("."); }
         outs("/24\n");
         int found = 0;
+        /* scan likely hosts + small range */
         int candidates[8] = {1,2,3,10,15,100,254,0};
         for (int ci = 0; candidates[ci] != 0 && ci < 8; ci++) {
             uint32_t ipu = netbase | ((uint32_t)candidates[ci] << 24);
             uint8_t mac[6];
-            if (net_arp_resolve(ipu, mac, 30) == 0) {
+            if (net_arp_resolve(ipu, mac, 5) == 0) {
                 found++;
                 outs("  host: ");
                 uint32_t ip = ipu;
@@ -617,6 +619,7 @@ static void cmd_scan(const char *arg) {
                 outs("\n");
             }
         }
+        /* also try scan_arp for count */
         int f2=0; scan_arp(netbase, &f2);
         outs("scan arp: found "); print_u64((uint64_t)(found>0?found:f2)); outs(" hosts\n");
     } else if (strncmp(arg, "ports", 5) == 0) {
@@ -628,6 +631,7 @@ static void cmd_scan(const char *arg) {
         while (*p==' '||*p=='\t') p++;
         uint16_t s=1, e=1024;
         if (*p) {
+            /* parse start */
             uint16_t v=0; while (*p>='0' && *p<='9') { v=(uint16_t)(v*10+(*p-'0')); p++; }
             if (v>0) s=v;
             if (*p=='-') { p++; v=0; while (*p>='0' && *p<='9') { v=(uint16_t)(v*10+(*p-'0')); p++; } if (v>0) e=v; }
@@ -640,16 +644,19 @@ static void cmd_scan(const char *arg) {
         if (n < 0) { outs("scan: failed\n"); return; }
         outs("scan ports: "); outs(ipbuf); outs("\n");
         for (int k=0;k<n;k++) {
+            /* print port and state (0 open,1 closed,2 filtered) */
             char nb[8]; int ni=0; uint16_t vv=res[k].port; if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;}
             outs("  "); outs(nb); outs(": ");
             if (res[k].state==0) outs("OPEN");
             else if (res[k].state==1) outs("CLOSED");
             else outs("FILTERED");
             outs(" ("); 
+            /* rtt */
             char rb[8]; ni=0; uint64_t rv=res[k].rtt_ticks; if(rv==0) rb[ni++]='0'; while(rv>0){rb[ni++]='0'+(rv%10);rv/=10;} rb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=rb[a];rb[a]=rb[b];rb[b]=x;}
             outs(rb); outs(" ticks)\n");
         }
     } else if (strncmp(arg, "udp", 3) == 0) {
+        /* scan udp <ip> <port> */
         const char *p = arg + 3; while (*p==' '||*p=='\t') p++;
         char ipbuf[64]; int i=0;
         while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++;
@@ -658,6 +665,7 @@ static void cmd_scan(const char *arg) {
         uint16_t port=0; while (*p>='0' && *p<='9') { port=(uint16_t)(port*10+(*p-'0')); p++; }
         if (!*ipbuf || port==0) { print_err("usage: scan udp <ip> <port>\n"); return; }
         uint32_t ip = net_parse_ip(ipbuf);
+        /* send empty udp and wait */
         int sr = net_udp_send(ip, port, 12345, "", 0);
         if (sr < 0) outs("scan udp: send failed\n");
         else outs("scan udp: sent\n");
