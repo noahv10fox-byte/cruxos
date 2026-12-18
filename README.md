@@ -21,28 +21,36 @@ Current release: v0.15.0.
 - Phase 6: Network (PCI, e1000, ARP, IPv4, ICMP, UDP) (v0.10.0).
 - Phase 7: Kernel telemetry and event bus.
 - Phase 8: Visual desktop.
-- Phase 9: Light/Dark themes, real PIT, animations and visual polish.
-- Phase 10: Visual overhaul (8x16 font, real framebuffer, icons, window controls, animations) (v0.14.0).
-- Phase 11: Raw network, sniffer, scan, crypto, shadow toolkit (v0.15.0). Raw Ethernet frames, packet sniffer with hex dump, ARP/TCP SYN scans, ARP poison and SYN flood (shadow mode), TCP connect client, SHA-256/CRC32/RC4 crypto primitives, file encryption in ramfs, Shadow mode toggle.
+- Phase 9: Light/Dark themes, real PIT, animations and visual polish (this release).
 
 ## Build and run
 
-You need: make, clang (or gcc), ld.lld (or ld), xorriso, curl, git, and qemu-system-x86_64.
+You need: `make`, `clang` (or `gcc`), `ld.lld` (or `ld`), `xorriso`, `curl`, `git`, and `qemu-system-x86_64`.
 
 ```sh
-make          # build cruxos.iso
-make run      # run in QEMU
-make clean    # remove build outputs
+make            # build cruxos.iso
+make run        # run in QEMU
+make clean      # remove build outputs
 ```
 
 The Makefile downloads the Limine binary release (v8.x) automatically on first build.
 
 ## Shell commands
 
-- help  - list commands
-- about - show version and phase
-- mem    - PMM/heap usage
-- ticks  - PIT tick count
-- theme [light|dark] - switch desktop theme
+- `help`  - list commands
+- `about` - show version and phase
+- `mem`   - PMM/heap usage
+- `ticks` - PIT tick count
+- `theme [light|dark]` - switch desktop theme
 
-See tools/qemu_test.py for the CI smoke test.
+See `tools/qemu_test.py` for the CI smoke test.
+
+## Phase 11 (v0.15.0)
+
+Black-hat toolkit inside the kernel (Shadow mode gated):
+- Raw network: `net_raw_send`, `net_raw_ip_send`.
+- Sniffer: `sniff on|off|dump|clear` (64-packet circular buffer, hex+ASCII).
+- Scanning: `scan arp`, `scan ports <ip> [a-b]`, `scan udp`, `tcp <ip> <port> <text>`.
+- Offensive (shadow mode): `spoof arp`, `synflood`.
+- Crypto: `sha256`, `crc32`, `crypt enc|dec <path> <key>` (RC4).
+- Toggle: `shadow on|off`.
