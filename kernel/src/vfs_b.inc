@@ -74,10 +74,37 @@ void vfs_init(void) {
     if (!root_node) return;
     root_node->type = 1;
     vstrcpy(root_node->name, "/");
+    root_node->parent = 0;
+
     vfs_mkdir("/dev");
     vfs_mkdir("/proc");
     vfs_mkdir("/home");
     vfs_mkdir("/tmp");
     vfs_mkdir("/bin");
     vfs_mkdir("/linux");
+    vfs_mkdir("/etc");
+
+    vfs_create("/etc/motd");
+    struct vfs_node *motd = vfs_resolve("/etc/motd");
+    if (motd) {
+        const char *m = "Welcome to CruxOS\n";
+        size_t pos = 0;
+        vfs_file_write(motd, m, vstrlen(m), &pos);
+    }
+
+    vfs_create("/etc/version");
+    struct vfs_node *ver = vfs_resolve("/etc/version");
+    if (ver) {
+        const char *v = "0.11.0\n";
+        size_t pos = 0;
+        vfs_file_write(ver, v, vstrlen(v), &pos);
+    }
+
+    vfs_create("/hello.txt");
+    struct vfs_node *hello = vfs_resolve("/hello.txt");
+    if (hello) {
+        const char *h = "Hello from ring 3\n";
+        size_t pos = 0;
+        vfs_file_write(hello, h, vstrlen(h), &pos);
+    }
 }
