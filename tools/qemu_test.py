@@ -63,8 +63,8 @@ for c in ["ls","write /hello.txt hello","cat /hello.txt","mkdir /tmp","ls","tree
 # net
 for c in ["net init","arp 10.0.2.2","ping 10.0.2.2"]:
     type_line(c); time.sleep(2)
-# phase15
-for c in ["nslookup example.com","sniff on","sniff stats","sniff off","shadow on","synflood 10.0.2.2 80 5","spoof arp 10.0.2.2 10.0.2.3 2","shadow off","traceroute 10.0.2.2","ports 10.0.2.2","mem"]:
+# phase15/17
+for c in ["nslookup example.com","sniff on","sniff stats","sniff clear","sniff off","shadow on","synflood 10.0.2.2 80 5","spoof arp 10.0.2.2 10.0.2.3 2","shadow off","traceroute 10.0.2.2","ports 10.0.2.2","mem","fps","banner 10.0.2.2 80","banner show","sniff on","ping 10.0.2.2","sniff save /sniff.txt","sniff clear","cat /sniff.txt"]:
     type_line(c); time.sleep(2)
 # crack
 type_line("crack 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8")
@@ -92,7 +92,7 @@ except Exception: qemu.kill()
 
 text = out.decode("utf-8", errors="ignore")
 # basic checks
-needed = ["CruxOS v0.20.0", "crux>", "help", "mem", "ticks", "traceroute", "ports"]
+needed = ["CruxOS v0.21.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps"]
 for n in needed:
     if n.lower() not in text.lower():
         print("MISSING:", n)

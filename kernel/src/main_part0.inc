@@ -111,6 +111,7 @@ static void cmd_help(void) {
     outs("  clear  - clear screen\n");
     outs("  echo   - print text\n");
     outs("  mem    - show PMM memory usage\n");
+    outs("  fps    - current render fps\n");
     outs("  ticks  - show PIT tick count\n");
     outs("  tasks  - list tasks (ps)\n");
     outs("  spawn <name> - create a demo task\n");
@@ -149,6 +150,10 @@ static void cmd_help(void) {
     outs("  synflood <ip> <port> <count> - SYN flood (shadow)\n");
     outs("  traceroute <ip> - 5 hops max, bounded\n");
     outs("  ports <ip> [start-end] - small port scan summary\n");
+    outs("  banner <ip> <port> - read first service bytes\n");
+    outs("  banner show - show last banner\n");
+    outs("  sniff save <path> - save captured packets to VFS\n");
+    outs("  sniff clear - clear packets and counters\n");
     outs("  sha256 <text> - SHA-256 hash\n");
     outs("  crc32 <text> - CRC32 hash\n");
     outs("  crypt <enc|dec> <path> <key> - RC4 file encrypt/decrypt\n");
@@ -157,9 +162,9 @@ static void cmd_help(void) {
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.20.0\n");
+    outs("CruxOS v0.21.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-    outs("Phase 16: macOS visuals, traceroute, ports.\n");
+    outs("Phase 17: smooth desktop, wallpapers, banner, sniff tools.\n");
 }
 
 static void cmd_clear(void) {
@@ -225,6 +230,26 @@ static void cmd_mem(void) {
     }
     outs(" bytes\n");
     (void)buf;
+}
+
+static void cmd_fps(void) {
+    extern int desktop_fps(void);
+    int f = desktop_fps();
+    outs("fps: ");
+    char tmp[16]; int ti=0; int v=f; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
+    outs(tmp);
+    outs("\n");
+}
+
+static void cmd_wallpaper(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: wallpaper <0..15>\n"); return; }
+    int n=0; const char *p=arg; while (*p>='0' && *p<='9') { n=n*10+(*p-'0'); p++; }
+    extern void desktop_set_wallpaper(int);
+    desktop_set_wallpaper(n);
+    outs("wallpaper: "); 
+    char tmp[8]; int ti=0; int v=n; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
+    outs(tmp); outs("\n");
 }
 
 static void cmd_ticks(void) {

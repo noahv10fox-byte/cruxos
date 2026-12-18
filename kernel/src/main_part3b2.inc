@@ -59,3 +59,32 @@ static void cmd_ports(const char *arg) {
     }
     if (openn==0) outs("  (none)\n");
 }
+
+static char last_banner[256] = "(none)";
+
+static void cmd_banner(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: banner <ip> <port> | banner show\n"); return; }
+    if (strcmp(arg, "show") == 0) {
+        outs("banner: "); outs(last_banner); outs("\n");
+        return;
+    }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    char ipbuf[64]; int i=0;
+    const char *p = arg;
+    while (*p==' '||*p=='\t') p++;
+    while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++; ipbuf[i]='\0';
+    while (*p==' '||*p=='\t') p++;
+    uint16_t port=0; while (*p>='0' && *p<='9') { port=(uint16_t)(port*10+(*p-'0')); p++; }
+    if (!*ipbuf || port==0) { print_err("usage: banner <ip> <port>\n"); return; }
+    uint32_t ip = net_parse_ip(ipbuf);
+    char buf[256]; buf[0]=0; int rtt=0;
+    int r = banner_grab(ip, port, buf, sizeof(buf), &rtt);
+    if (r == 0) {
+        outs("banner: "); outs(buf); outs("\n");
+        /* store last */
+        int k=0; while (buf[k] && k<255) { last_banner[k]=buf[k]; k++; } last_banner[k]=0;
+    } else {
+        outs("banner: failed\n");
+    }
+}

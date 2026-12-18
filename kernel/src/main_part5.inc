@@ -31,6 +31,7 @@ static void process_line(void) {
     else if (strncmp(line, "echo ", 5) == 0) cmd_echo(line + 5);
     else if (strcmp(line, "echo") == 0) outs("\n");
     else if (strcmp(line, "mem") == 0) cmd_mem();
+    else if (strcmp(line, "fps") == 0) cmd_fps();
     else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
     else if (strcmp(line, "tasks") == 0 || strcmp(line, "ps") == 0) cmd_tasks();
     else if (strncmp(line, "spawn ", 6) == 0) cmd_spawn(line + 6);
@@ -75,10 +76,12 @@ static void process_line(void) {
     else if (strncmp(line, "synflood", 8) == 0) { const char *a = line + 8; while (*a == ' ') a++; cmd_synflood(a); }
     else if (strncmp(line, "traceroute", 10) == 0) { const char *a = line + 10; while (*a == ' ') a++; cmd_traceroute(a); }
     else if (strncmp(line, "ports", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_ports(a); }
+    else if (strncmp(line, "banner", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_banner(a); }
     else if (strncmp(line, "sha256", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_sha256(a); }
     else if (strncmp(line, "crc32", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_crc32(a); }
     else if (strncmp(line, "crypt", 5) == 0) { const char *a = line + 5; while (*a == ' ') a++; cmd_crypt(a); }
     else if (strncmp(line, "shadow", 6) == 0) { const char *a = line + 6; while (*a == ' ') a++; cmd_shadow(a); }
+    else if (strncmp(line, "wallpaper", 9) == 0) { const char *a = line + 9; while (*a == ' ') a++; cmd_wallpaper(a); }
     else {
         print_err("unknown command: ");
         outs(line);
