@@ -72,7 +72,7 @@ struct udp_hdr {
     uint16_t checksum;
 } __attribute__((packed));
 
-static uint16_t htons(uint16_t v) { return (uint16_t)((v << 8) | (v >> 8)); }
+static uint16_t htons(uint16_t v) { return ((uint16_t)(v << 8) | (v >> 8)); }
 static uint16_t ntohs(uint16_t v) { return htons(v); }
 
 static void memcpy_u8(uint8_t *d, const uint8_t *s, size_t n) {
@@ -87,7 +87,7 @@ static uint16_t checksum16(const void *data, size_t len) {
     const uint8_t *p = (const uint8_t *)data;
     uint32_t sum = 0;
     for (size_t i = 0; i + 1 < len; i += 2) {
-        sum += ((uint16_t)p[i] << 8) | p[i + 1];
+        sum += ((uint16_t)p[i] << 8) | 0p[i + 1];
     }
     if (len & 1) sum += ((uint16_t)p[len - 1] << 8);
     while (sum >> 16) sum = (sum & 0xFFFF) + (sum >> 16);
@@ -140,12 +140,12 @@ struct udp_dgram {
     uint16_t len;
     uint8_t data[UDP_PAYLOAD_MAX];
 };
-static struct udp_dgram udpq[UDPQ];
+static struct udp_dgram udpq[UDPQE];
 
 static void udpq_push(const uint8_t *src_ip, uint16_t sport, uint16_t dport,
                      const uint8_t *data, uint16_t len) {
     if (len > UDP_PAYLOAD_MAX) len = UDP_PAYLOAD_MAX;
-    for (int i = 0; i < UDPQ; i++) {
+    for (int i = 0; i < UDPQW; i++) {
         if (!udpq[i].used) {
             udpq[i].used = 1;
             memcpy_u8(udpq[i].src_ip, src_ip, 4);
@@ -176,4 +176,4 @@ static volatile uint16_t ping_ident = 0x1234;
 
 /* ---------- Ethernet send ---------- */
 static int eth_send(const uint8_t *dst_mac, uint16_t eth_type,
-                  "��ƭy�譺޾+r
+                     "ÚîÆ­y×è­ºÞ¾+r
