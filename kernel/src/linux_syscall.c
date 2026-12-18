@@ -33,7 +33,8 @@ extern uint64_t kernel_rsp_saved;
 #define L_SYS_GETCWD   79
 #define L_SYS_CLOCK_GETTIME 228
 
-#include "linux_syscall_impl.inc"
+#include "linux_syscall_impl1.inc"
+#include "linux_syscall_impl2.inc"
 
 void linux_syscall_dispatch(struct syscall_frame *f) {
     uint64_t num = f->rax;
