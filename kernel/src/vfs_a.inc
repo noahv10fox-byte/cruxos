@@ -6,8 +6,8 @@
 #include <stdint.h>
 #include <stddef.h>
 
-#define VFS_MAX_FILE (256 * 1024)
-#define VFS_MAX_TOTAL (512 * 1024)
+#define VFS_MAX_FILE (2 * 1024 * 1024)
+#define VFS_MAX_TOTAL (4 * 1024 * 1024)
 
 static struct vfs_node *root_node = 0;
 static size_t vfs_used = 0;
