@@ -95,13 +95,16 @@ void linux_syscall_dispatch(struct syscall_frame *f) {
 
 void linux_syscall_init(void) {
     lfd_init();
-    uint64_t efer;
-    __asm__ volatile ("rdmsr" : "=A"(efer) : "c"(0xC0000080));
+    uint32_t lo, hi;
+    __asm__ volatile ("rdmsr" : "=a"(lo), "=d"(hi) : "c"(0xC0000080));
+    uint64_t efer = ((uint64_t)hi << 32) | lo;
     efer |= 1;
-    __asm__ volatile ("wrmsr" : : "a"((uint32_t)efer), "d"((uint32_t)(efer >> 32)), "c"(0xC0000080));
+    lo = (uint32_t)(efer & 0xFFFFFFFF);
+    hi = (uint32_t)(efer >> 32);
+    __asm__ volatile ("wrmsr" : : "a"(lo), "d"(hi), "c"(0xC0000080));
     uint64_t star = ((uint64_t)0x10 << 48) | ((uint64_t)0x08 << 32);
-    uint32_t lo = (uint32_t)(star & 0xFFFFFFFF);
-    uint32_t hi = (uint32_t)(star >> 32);
+    lo = (uint32_t)(star & 0xFFFFFFFF);
+    hi = (uint32_t)(star >> 32);
     __asm__ volatile ("wrmsr" : : "a"(lo), "d"(hi), "c"(0xC0000081));
     extern void linux_syscall_entry(void);
     uint64_t lstar = (uint64_t)linux_syscall_entry;
