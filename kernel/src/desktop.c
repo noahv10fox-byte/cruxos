@@ -361,7 +361,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.18.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.19.0", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
@@ -551,7 +551,7 @@ static void draw_context(void){
     fill_round_rect_i(ctx_x,ctx_y,mw,mh,8, desktop_theme?0xffffff:0x1f2937);
     vga_draw_text(ctx_x+12, ctx_y+10, "Open Terminal", C_TEXT(), 1);
     vga_draw_text(ctx_x+12, ctx_y+34, "Open Activity", C_TEXT(), 1);
-    vga_draw_text(ctx_x+12, ctx_y+58, "Toggle Theme", C_TEXT(), 1);
+    vga_draw_text(ctx_x+12, ctx_y+58, "Toggle Theme", C_MUTED(), 1);
 }
 
 static int new_window(const char *title, int x, int y, int w, int h, int app) {
