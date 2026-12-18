@@ -11,6 +11,9 @@ context_switch:
     mov %r13, 0x28(%rdi)
     mov %r14, 0x30(%rdi)
     mov %r15, 0x38(%rdi)
+    pushfq
+    popq %rax
+    mov %rax, 0x40(%rdi)
 
     mov 0x00(%rsi), %rsp
     mov 0x10(%rsi), %rbx
@@ -19,6 +22,10 @@ context_switch:
     mov 0x28(%rsi), %r13
     mov 0x30(%rsi), %r14
     mov 0x38(%rsi), %r15
+    mov 0x40(%rsi), %rax
+    or $0x200, %rax
+    pushq %rax
+    popfq
 
     mov 0x08(%rsi), %rax
     jmp *%rax
