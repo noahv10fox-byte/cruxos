@@ -486,7 +486,7 @@ void desktop_boot_splash(int step, int total) {
     vga_fill_rect(bx, by, bw, bh, 0x1e293b);
     int fill = (total>0) ? (bw*step/total) : 0;
     vga_fill_rect(bx, by, fill, bh, 0x2563eb);
-    for (int i=0;i<bw;j++) { vga_put_px(bx+i,by,0x2563eb); vga_put_px(bx+i,by+bh-1,0x2563eb);}
+    for (int i=0;i<bw;i++){ vga_put_px(bx+i,by,0x2563eb); vga_put_px(bx+i,by+bh-1,0x2563eb);}
     for (int i=0;i<bh;i++){ vga_put_px(bx,by+i,0x2563eb); vga_put_px(bx+bw-1,by+i,0x2563eb);}
     vga_flush();
 }
@@ -522,17 +522,16 @@ void desktop_handle_mouse(void) {
     /* dragging */
     for (int i=0;i<nwin;i++) {
         if (wins[i].dragging) {
-            if (left) { wins[i].x = mx - wins[i].dox; wins[i].y = my - wins[i].doy; if (wins[i].y < MENUBAR_H) wins[i].y = MENUBAR_H; return;
-            }
+            if (left) { wins[i].x = mx - wins[i].dox; wins[i].y = my - wins[i].doy; if (wins[i].y < MENUBAR_H) wins[i].y = MENUBAR_H; return; }
             else { wins[i].dragging = 0; }
         }
-        if (wins[i].resizing){ {
+        if (wins[i].resizing) {
             if (left) { int nw = mx - wins[i].x; int nh = my - wins[i].y; if (nw < 140) nw = 140; if (nh < 100) nh = 100; wins[i].w = nw; wins[i].h = nh; return; }
             else { wins[i].resizing = 0; }
         }
     }
 
-    /* click handlding */
+    /* click handling */
     if (left && !prev_left) {
         /* menubar menu button */
         if (my < MENUBAR_H && mx < 70) { menu_open = !menu_open; ctx_open = 0; prev_left = left; return; }
