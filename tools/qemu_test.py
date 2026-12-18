@@ -12,6 +12,7 @@ if os.path.exists(sock_path):
 
 qemu = subprocess.Popen(
     ["qemu-system-x86_64", "-cdrom", iso, "-m", "128M",
+     "-machine", "hpet=off",
      "-display", "none", "-vga", "std", "-serial", "stdio",
      "-netdev", "user,id=net0", "-device", "e1000,netdev=net0",
      "-monitor", f"unix:{sock_path},server,nowait"],
