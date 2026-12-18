@@ -32,10 +32,6 @@ void pic_init(void) {
     (void)a1; (void)a2;
     outb(PIC1_DATA, 0xFF);
     outb(PIC2_DATA, 0xFF);
-
-    /* clear any pending in-service IRQs left by firmware */
-    outb(PIC2_CMD, PIC_EOI);
-    outb(PIC1_CMD, PIC_EOI);
 }
 
 void pic_eoi(uint8_t irq) {
@@ -51,10 +47,6 @@ void pic_set_mask(uint8_t irq) {
 
 void pic_clear_mask(uint8_t irq) {
     uint16_t port = (irq < 8) ? PIC1_DATA : PIC2_DATA;
-    if (irq >= 8) {
-        /* unmask cascade IRQ2 on master when unmasking a slave IRQ */
-        outb(PIC1_DATA, inb(PIC1_DATA) & ~(1 << 2));
-        irq -= 8;
-    }
+    if (irq >= 8) irq -= 8;
     outb(port, inb(port) & ~(1 << irq));
 }
