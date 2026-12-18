@@ -13,7 +13,7 @@ jobs:
     steps:
       - name: Install dependencies
         run: |
-          pacman -Sy --noconfirm git base-devel x86_64-elf-gcc x86_64-elf-binutils mtools xorriso qemu-system-x86 dosfstools python
+          pacman -Syu --noconfirm --needed git base-devel x86_64-elf-gcc x86_64-elf-binutils mtools xorriso qemu-system-x86 dosfstools python
 
       - name: Checkout source (including submodules)
         uses: actions/checkout@v4
