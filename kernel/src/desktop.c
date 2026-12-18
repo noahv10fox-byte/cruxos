@@ -42,8 +42,10 @@ typedef struct {
     int resizing;
     int open_anim;   /* 0 = fully open */
     int close_anim;  /* >0 closing */
+    int min_anim;    /* >0 minimizing to dock */
+    int restore_anim;/* >0 restoring from dock */
     int dox, doy;
-    int app; /* 0 term, 1 about, 2 activity */
+    int app; /* 0 term, 1 about, 2 activity, 4 sombra */
 } Window;
 
 static Window wins[MAXW];
@@ -183,7 +185,10 @@ static void draw_menubar(void) {
     for (int y=0;y<MENUBAR_H;y++) for (int x=0;x<W;x++) vga_put_px(x,y, C_MENUBAR());
     vga_fill_rect(0, MENUBAR_H-1, W, 1, desktop_theme?0xd1d5db:0x111827);
     vga_draw_text(10, 6, "CruxOS", C_MENUTXT(), 1);
-    vga_draw_text(80, 6, "File  Edit  View  Window", C_MUTED(), 1);
+    vga_draw_text(80, 6, "File  Edit  View  Window  Help", C_MUTED(), 1);
+    /* wifi/battery icons */
+    vga_draw_text(W-150, 6, "WiFi", C_MUTED(), 1);
+    vga_draw_text(W-110, 6, "100%", C_MUTED(), 1);
     /* clock */
     uint64_t t = pit_ticks();
     uint32_t sec = (uint32_t)(t/100);
@@ -207,9 +212,15 @@ static void draw_dock(void) {
     for (int i=0;i<icons;i++) {
         int ix = dx + 10 + i*slot;
         int iy = dy + 10;
-        /* hover grow */
+        /* hover magnification */
         int grow = 0;
-        if (mouse_x >= ix-6 && mouse_x < ix+slot-6 && mouse_y >= iy-6 && mouse_y < iy+DOCK_H) grow = 6;
+        int center = ix + 26;
+        int dist = mouse_x - center;
+        if (dist < 0) dist = -dist;
+        if (mouse_y >= dy && mouse_y < dy + DOCK_H + 10) {
+            if (dist < 40) grow = 12 - dist / 4;
+            if (grow < 0) grow = 0;
+        }
         int bx = ix - grow/2;
         int by = iy - grow;
         int bsz = 52 + grow;
@@ -221,7 +232,7 @@ static void draw_dock(void) {
         for(int w=0;w<nwin;w++) if(wins[w].visible && !wins[w].minimized && wins[w].app==i) running=1;
         if (i==3) running=0;
         if (i==4) running = shadow_get();
-        if (running) draw_circle(ix+26, dy+DOCK_H-8, 3, C_ACCENT());
+        if (running) { draw_circle(ix+26, dy+DOCK_H-8, 5, 0xef4444); draw_circle(ix+26, dy+DOCK_H-8, 2, 0xfca5a5); }
         (void)labels;
     }
 }
@@ -251,21 +262,38 @@ static void fill_round_rect_blend_i(int x,int y,int w,int h,int r,uint32_t c,uin
 
 
 static void draw_window(Window *wn) {
-    if (!wn->visible || wn->minimized) return;
+    if (!wn->visible) return;
+    if (wn->minimized && wn->min_anim == 0 && wn->restore_anim == 0) return;
     int wx=wn->x, wy=wn->y, ww=wn->w, wh=wn->h;
-    /* open animation: scale in */
+    /* open animation: ease-out scale in */
     if (wn->open_anim > 0) {
-        int a = wn->open_anim;
+        int t = 10 - wn->open_anim;
+        int ease = (t * t * (30 - 2*t)) / 100; /* approx ease-out */
+        int a = 10 - ease;
+        if (a < 0) a = 0;
         wx += a*2; wy += a*2; ww -= a*4; wh -= a*4;
         if (ww < 80) ww = 80; if (wh < 60) wh = 60;
         wn->open_anim--;
     }
     if (wn->close_anim > 0) {
-        int a = (10 - wn->close_anim);
+        int t = 10 - wn->close_anim;
+        int a = (t * t * (30 - 2*t)) / 100;
         wx += a*2; wy += a*2; ww -= a*4; wh -= a*4;
         if (ww < 40) ww = 40; if (wh < 30) wh = 30;
         wn->close_anim--;
         if (wn->close_anim == 0) { wn->visible = 0; }
+    }
+    /* minimize animation toward dock */
+    if (wn->min_anim > 0) {
+        int t = 10 - wn->min_anim;
+        int a = (t * t * (30 - 2*t)) / 100;
+        int dockx = W/2, docky = H - 20;
+        wx = wn->x + (dockx - wn->x) * a / 10;
+        wy = wn->y + (docky - wn->y) * a / 10;
+        ww = wn->w * (10 - a) / 10; if (ww < 20) ww = 20;
+        wh = wn->h * (10 - a) / 10; if (wh < 16) wh = 16;
+        wn->min_anim--;
+        if (wn->min_anim == 0) { wn->minimized = 1; }
     }
     int r = 10;
     draw_shadow(wx, wy, ww, wh, r);
@@ -310,7 +338,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.16.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.17.0", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
@@ -371,6 +399,18 @@ static void draw_window(Window *wn) {
         ti=0; v=(uint64_t)scan_last_port_count(); if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]=0; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
         for(int k=0;tmp[k]&&bi<60;k++) buf[bi++]=tmp[k]; buf[bi]=0;
         vga_draw_text(cx, cy+168, buf, C_MUTED(), 1);
+        /* list port results */
+        int pc = scan_last_port_count();
+        for (int pi = 0; pi < pc && pi < 6; pi++) {
+            uint16_t port=0; int state=0; int rtt=0;
+            scan_last_port_get(pi, &port, &state, &rtt);
+            bi = 0; p = "  "; while (*p) buf[bi++]=*p++;
+            char nb[8]; int ni=0; uint16_t vv=port; if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;} for(int k=0;nb[k]&&bi<60;k++) buf[bi++]=nb[k];
+            const char *st = (state==0)?" OPEN":(state==1)?" CLOSED":" FILT";
+            while (*st && bi < 62) buf[bi++]=*st++;
+            buf[bi]=0;
+            vga_draw_text(cx, cy+186+pi*14, buf, state==0?0x22c55e:C_MUTED(), 1);
+        }
     }
     /* resize grip */
     for (int gy=0; gy<12; gy++) for (int gx=0; gx<12; gx++) {
@@ -453,7 +493,7 @@ static int new_window(const char *title, int x, int y, int w, int h, int app) {
     int i=0; while (title[i] && i<31) { wn->title[i]=title[i]; i++; } wn->title[i]=0;
     wn->visible=1; wn->minimized=0; wn->maximized=0;
     wn->focused=0; wn->dragging=0; wn->resizing=0;
-    wn->open_anim=8; wn->close_anim=0; wn->dox=0; wn->doy=0; wn->app=app;
+    wn->open_anim=10; wn->close_anim=0; wn->min_anim=0; wn->restore_anim=0; wn->dox=0; wn->doy=0; wn->app=app;
     return nwin++;
 }
 
@@ -596,7 +636,7 @@ void desktop_handle_mouse(void) {
             /* buttons */
             if (my < wn->y + TITLE_H) {
                 if (mx>=bx && mx<bx+BTN && my>=by && my<by+BTN) { wn->close_anim = 10; prev_left=left; return; }
-                if (mx>=bx+BTN+8 && mx<bx+BTN+8+BTN && my>=by && my<by+BTN) { wn->minimized = 1; prev_left=left; return; }
+                if (mx>=bx+BTN+8 && mx<bx+BTN+8+BTN && my>=by && my<by+BTN) { wn->min_anim = 10; prev_left=left; return; }
                 if (mx>=bx+2*(BTN+8) && mx<bx+2*(BTN+8)+BTN && my>=by && my<by+BTN) {
                     if (!wn->maximized) { wn->ox=wn->x; wn->oy=wn->y; wn->ow=wn->w; wn->oh=wn->h; wn->x=0; wn->y=MENUBAR_H; wn->w=W; wn->h=H-MENUBAR_H-DOCK_H-12; wn->maximized=1; }
                     else { wn->x=wn->ox; wn->y=wn->oy; wn->w=wn->ow; wn->h=wn->oh; wn->maximized=0; }
