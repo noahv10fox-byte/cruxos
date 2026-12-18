@@ -52,6 +52,10 @@ void sniff_set_filter(uint8_t proto, uint32_t ip);
 void sniff_get_filter(uint8_t *proto, uint32_t *ip);
 int sniff_match(const sniff_pkt_t *p);
 
+/* Phase 15: sniff stats counters */
+void sniff_stats_reset(void);
+void sniff_stats_get(uint64_t *total, uint64_t *arp, uint64_t *ip, uint64_t *icmp, uint64_t *tcp, uint64_t *udp);
+
 /* scan state for UI */
 void scan_reset_arp(void);
 void scan_record_arp(uint32_t ip, const uint8_t mac[6]);
@@ -81,6 +85,10 @@ int tcp_last_got_response(void);
 int tcp_send_syn(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port, uint32_t seq);
 int tcp_send_seg(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port,
                  uint32_t seq, uint8_t flags, const void *data, size_t len);
+
+/* Phase 15: DNS query and banner grab */
+int dns_query(uint32_t server_ip, const char *name, char *out, size_t outsz, int *rtt_ticks);
+int banner_grab(uint32_t ip, uint16_t port, char *out, size_t outsz, int *rtt_ticks);
 
 /* Phase 13: tcp response capture and helpers */
 extern volatile int tcp_resp_ready;
