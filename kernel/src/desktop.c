@@ -1,1 +1,589 @@
-PLACEHOLDER_DESKTOP
+#include "desktop.h"
+#include "vga.h"
+#include "mouse.h"
+#include "keyboard.h"
+#include "pit.h"
+#include "telemetry.h"
+#include "serial.h"
+#include "pmm.h"
+#include <stdint.h>
+#include <stddef.h>
+
+#define MENUBAR_H 28
+#define DOCK_H 78
+#define TITLE_H 26
+#define BTN 14
+#define MAXW 8
+#define TROWS 20
+#define TCOLS 70
+
+static int W, H;
+static int desktop_on = 0;
+static int desktop_theme = 0; /* 0 dark, 1 light */
+
+static int focused_win = -1;
+static int menu_open = 0;
+static int ctx_open = 0;
+static int ctx_x = 0, ctx_y = 0;
+static uint64_t last_click_tick = 0;
+static int last_click_x = 0, last_click_y = 0;
+static int drag_mode = 0; /* 0 none, 1 move, 2 resize */
+
+typedef struct {
+    int x, y, w, h;
+    int ox, oy, ow, oh; /* restore rect */
+    char title[32];
+    int visible;
+    int minimized;
+    int maximized;
+    int focused;
+    int dragging;
+    int resizing;
+    int open_anim;   /* 0 = fully open */
+    int close_anim;  /* >0 closing */
+    int dox, doy;
+    int app; /* 0 term, 1 about, 2 activity */
+} Window;
+
+static Window wins[MAXW];
+static int nwin = 0;
+static char term_grid[TROWS][TCOLS];
+static int term_row = 0, term_col = 0;
+static uint64_t last_render = 0;
+
+/* Theme colors */
+static uint32_t C_BG_TOP(void){ return desktop_theme ? 0x87b5e8 : 0x0b1a33; }
+static uint32_t C_BG_BOT(void){ return desktop_theme ? 0xf6d7a8 : 0x2a1430; }
+static uint32_t C_MENUBAR(void){ return desktop_theme ? 0xf5f5f7 : 0x1f2937; }
+static uint32_t C_MENUTXT(void){ return desktop_theme ? 0x111827 : 0xf3f4f6; }
+static uint32_t C_DOCK(void){ return desktop_theme ? 0xe8edf5 : 0x1a2233; }
+static uint32_t C_WIN(void){ return desktop_theme ? 0xfafafa : 0x1f2937; }
+static uint32_t C_WIN2(void){ return desktop_theme ? 0xffffff : 0x243044; }
+static uint32_t C_TITLE(void){ return desktop_theme ? 0xe5e7eb : 0x334155; }
+static uint32_t C_TITLEACT(void){ return desktop_theme ? 0xdbeafe : 0x3b4f6b; }
+static uint32_t C_TEXT(void){ return desktop_theme ? 0x111827 : 0xe5e7eb; }
+static uint32_t C_MUTED(void){ return desktop_theme ? 0x4b5563 : 0x9ca3af; }
+static uint32_t C_ACCENT(void){ return 0x3b82f6; }
+
+static void term_putc(char c) {
+    if (c == '\n') { term_col = 0; term_row++; if (term_row >= TROWS) { term_row = TROWS-1; for (int r=1;r<TROWS;r++) for(int cc=0;cc<TCOLS;cc++) term_grid[r-1][cc]=term_grid[r][cc]; for(int cc=0;cc<TCOLS;cc++) term_grid[TROWS-1][cc]=' '; } return; }
+    if (c == '\b') { if (term_col>0) term_col--; term_grid[term_row][term_col]=' '; return; }
+    if (c == '\r') return;
+    if (term_col >= TCOLS) { term_col=0; term_row++; if(term_row>=TROWS){term_row=TROWS-1; for (int r=1;r<TROWS;r++) for(int cc=0;cc<TCOLS;cc++) term_grid[r-1][cc]=term_grid[r][cc]; for(int cc=0;cc<TCOLS;cc++) term_grid[TROWS-1][cc]=' '; } }
+    if (term_row < TROWS && term_col < TCOLS) term_grid[term_row][term_col++] = c;
+}
+
+static int clampi(int v,int a,int b){ if(v<a) return a; if(v>b) return b; return v; }
+
+static uint32_t lerp_color(uint32_t a, uint32_t b, int t, int max) {
+    if (max <= 0) return b;
+    if (t < 0) t = 0; if (t > max) t = max;
+    int ar=(a>>16)&0xFF, ag=(a>>8)&0xFF, ab=a&0xFF;
+    int br=(b>>16)&0xFF, bgc=(b>>8)&0xFF, bb=b&0xFF;
+    int r = ar + (br-ar)*t/max;
+    int g = ag + (bgc-ag)*t/max;
+    int bl = ab + (bb-ab)*t/max;
+    return ((uint32_t)r<<16)|((uint32_t)g<<8)|(uint32_t)bl;
+}
+
+
+static void fill_round_rect_i(int x,int y,int w,int h,int r,uint32_t c);
+static void fill_round_rect_blend_i(int x,int y,int w,int h,int r,uint32_t c,uint8_t a);
+static void draw_shadow(int x, int y, int w, int h, int r) {
+    /* soft shadow: several layers */
+    for (int i=6;i>=1;i--) {
+        uint8_t a = (uint8_t)(8 + i*6);
+        fill_round_rect_blend_i(x - i/2 + 2, y + i + 2, w + i, h + i/2, r+i/2, 0x000000, a);
+    }
+}
+
+static void draw_circle(int cx,int cy,int rad,uint32_t c){
+    for(int y=-rad;y<=rad;y++){
+        for(int x=-rad;x<=rad;x++){
+            if(x*x+y*y <= rad*rad) vga_put_px(cx+x, cy+y, c);
+        }
+    }
+}
+
+static void draw_icon(int kind, int x, int y, int sz) {
+    /* simple code-drawn icons */
+    if (kind == 0) { /* terminal */
+        vga_fill_rect(x, y+4, sz, sz-8, 0x111827);
+        vga_fill_rect(x+2, y+6, sz-4, sz-12, 0x0f172a);
+        vga_draw_text(x+6, y+sz/2-6, ">_", 0x34d399, 1);
+        vga_fill_rect(x, y+4, sz, 3, 0x374151);
+    } else if (kind == 1) { /* about / info */
+        draw_circle(x+sz/2, y+sz/2, sz/2-2, 0x60a5fa);
+        draw_circle(x+sz/2, y+sz/2, sz/2-5, 0x3b82f6);
+        vga_draw_text(x+sz/2-4, y+sz/2-8, "i", 0xffffff, 1);
+    } else if (kind == 2) { /* activity / gears */
+        draw_circle(x+sz/2, y+sz/2, sz/2-4, 0x94a3b8);
+        draw_circle(x+sz/2, y+sz/2, sz/4, 0x475569);
+        for(int i=0;i<8;i++){ int dx=(i%2==0)?(sz/2-2):(sz/3); int dy=(i%2==0)?4:(sz/3); vga_fill_rect(x+sz/2-3 + (i-4)*2, y+2 + (i%3)*6, 6, 6, 0xcbd5e1); }
+        draw_circle(x+sz/2, y+sz/2, 4, 0xe2e8f0);
+    } else if (kind == 3) { /* trash */
+        vga_fill_rect(x+10, y+8, sz-20, 4, 0x9ca3af);
+        vga_fill_rect(x+sz/2-6, y+4, 12, 4, 0x9ca3af);
+        vga_fill_rect(x+12, y+14, sz-24, sz-20, 0xd1d5db);
+        vga_fill_rect(x+16, y+18, 3, sz-28, 0x9ca3af);
+        vga_fill_rect(x+sz/2-1, y+18, 3, sz-28, 0x9ca3af);
+        vga_fill_rect(x+sz-16-3, y+18, 3, sz-28, 0x9ca3af);
+    } else if (kind == 4) { /* folder */
+        vga_fill_rect(x+4, y+10, sz-8, sz-16, 0xfbbf24);
+        vga_fill_rect(x+4, y+6, sz/2-4, 8, 0xf59e0b);
+        vga_fill_rect(x+6, y+14, sz-12, sz-22, 0xfde68a);
+    }
+}
+
+static void draw_wallpaper(void) {
+    /* gradient sky + sun + mountains */
+    for (int y=0; y<H; y++) {
+        uint32_t col = lerp_color(C_BG_TOP(), C_BG_BOT(), y, H);
+        /* subtle dithering to avoid banding */
+        if (((y + (y>>2)) & 3) == 0) {
+            int r=(col>>16)&0xFF, g=(col>>8)&0xFF, b=col&0xFF;
+            if (r<255) r++; if (g<255) g++; if (b<255) b++;
+            col = ((uint32_t)r<<16)|((uint32_t)g<<8)|b;
+        }
+        for (int x=0; x<W; x++) vga_put_px(x,y,col);
+    }
+    /* sun/moon */
+    int sx = W*3/4, sy = H/3;
+    uint32_t sun = desktop_theme ? 0xffd166 : 0xf4f1c9;
+    draw_circle(sx, sy, 42, sun);
+    if (!desktop_theme) { draw_circle(sx+14, sy-8, 36, C_BG_TOP()); }
+    /* mountains */
+    for (int x=0; x<W; x++) {
+        int m1 = H - 180 - ((x*3)%90) - ((x%37)*2);
+        int m2 = H - 130 - ((x*5)%70) - ((x%23)*2);
+        for (int y=clampi(m1, MENUBAR_H, H); y<H-DOCK_H-20; y++) {
+            uint32_t c = desktop_theme ? 0x6b7c93 : 0x24324a;
+            if (y > m2) c = desktop_theme ? 0x4b5f52 : 0x1a2538;
+            vga_put_px(x,y,c);
+        }
+    }
+    /* ground */
+    for (int y=H-DOCK_H-40; y<H; y++) {
+        for (int x=0; x<W; x++) vga_put_px(x,y, desktop_theme ? 0x6a8f5a : 0x162417);
+    }
+}
+
+static void draw_menubar(void) {
+    for (int y=0;y<MENUBAR_H;y++) for (int x=0;x<W;x++) vga_put_px(x,y, C_MENUBAR());
+    vga_fill_rect(0, MENUBAR_H-1, W, 1, desktop_theme?0xd1d5db:0x111827);
+    vga_draw_text(10, 6, "CruxOS", C_MENUTXT(), 1);
+    vga_draw_text(80, 6, "File  Edit  View  Window", C_MUTED(), 1);
+    /* clock */
+    uint64_t t = pit_ticks();
+    uint32_t sec = (uint32_t)(t/100);
+    uint32_t mmn = (sec/60)%60; uint32_t ss = sec%60;
+    char tbuf[16];
+    tbuf[0]='0'+(mmn/10); tbuf[1]='0'+(mmn%10); tbuf[2]=':'; tbuf[3]='0'+(ss/10); tbuf[4]='0'+(ss%10); tbuf[5]=0;
+    vga_draw_text(W-70, 6, tbuf, C_MENUTXT(), 1);
+    /* status dot */
+    draw_circle(W-90, 14, 4, 0x22c55e);
+}
+
+static void draw_dock(void) {
+    int icons = 4;
+    int slot = 72;
+    int dw = icons*slot + 20;
+    int dx = (W-dw)/2;
+    int dy = H - DOCK_H - 6;
+    fill_round_rect_blend_i(dx, dy, dw, DOCK_H, 18, C_DOCK(), 210);
+    vga_fill_rect_blend(dx, dy, dw, 1, 0xffffff, desktop_theme?40:25);
+    const char *labels[] = {"Terminal", "About", "Activity", "Trash"};
+    for (int i=0;i<icons;i++) {
+        int ix = dx + 10 + i*slot;
+        int iy = dy + 10;
+        /* hover grow */
+        int grow = 0;
+        if (mouse_x >= ix-6 && mouse_x < ix+slot-6 && mouse_y >= iy-6 && mouse_y < iy+DOCK_H) grow = 6;
+        int bx = ix - grow/2;
+        int by = iy - grow;
+        int bsz = 52 + grow;
+        fill_round_rect_blend_i(bx, by, bsz, bsz, 12, 0xffffff, desktop_theme?60:20);
+        draw_icon(i==3?3:i, bx+2, by+2, bsz-4);
+        /* running indicator */
+        int running = 0;
+        for(int w=0;w<nwin;w++) if(wins[w].visible && !wins[w].minimized && wins[w].app==i) running=1;
+        if (i==3) running=0;
+        if (running) draw_circle(ix+26, dy+DOCK_H-8, 3, C_ACCENT());
+        (void)labels;
+    }
+}
+
+static int isqrt(int n){ if(n<=0) return 0; int x=n, y=(x+1)/2; while(y<x){x=y; y=(x + n/x)/2;} return x; }
+
+static void fill_round_rect_i(int x,int y,int w,int h,int r,uint32_t c){
+    if (r > w/2) r = w/2; if (r > h/2) r = h/2; if (r < 0) r = 0;
+    for(int yy=0; yy<h; yy++){
+        int dx = 0;
+        if (yy < r) { int dy=r-yy; dx = r - isqrt(r*r - dy*dy); }
+        else if (yy >= h-r) { int dy=yy-(h-r-1); dx = r - isqrt(r*r - dy*dy); }
+        if (dx < 0) dx = 0;
+        vga_fill_rect(x+dx, y+yy, w-dx*2, 1, c);
+    }
+}
+static void fill_round_rect_blend_i(int x,int y,int w,int h,int r,uint32_t c,uint8_t a){
+    if (r > w/2) r = w/2; if (r > h/2) r = h/2; if (r < 0) r = 0;
+    for(int yy=0; yy<h; yy++){
+        int dx = 0;
+        if (yy < r) { int dy=r-yy; dx = r - isqrt(r*r - dy*dy); }
+        else if (yy >= h-r) { int dy=yy-(h-r-1); dx = r - isqrt(r*r - dy*dy); }
+        if (dx < 0) dx = 0;
+        vga_fill_rect_blend(x+dx, y+yy, w-dx*2, 1, c, a);
+    }
+}
+
+
+static void draw_window(Window *wn) {
+    if (!wn->visible || wn->minimized) return;
+    int wx=wn->x, wy=wn->y, ww=wn->w, wh=wn->h;
+    /* open animation: scale in */
+    if (wn->open_anim > 0) {
+        int a = wn->open_anim;
+        wx += a*2; wy += a*2; ww -= a*4; wh -= a*4;
+        if (ww < 80) ww = 80; if (wh < 60) wh = 60;
+        wn->open_anim--;
+    }
+    if (wn->close_anim > 0) {
+        int a = (10 - wn->close_anim);
+        wx += a*2; wy += a*2; ww -= a*4; wh -= a*4;
+        if (ww < 40) ww = 40; if (wh < 30) wh = 30;
+        wn->close_anim--;
+        if (wn->close_anim == 0) { wn->visible = 0; }
+    }
+    int r = 10;
+    draw_shadow(wx, wy, ww, wh, r);
+    fill_round_rect_i(wx, wy, ww, wh, r, C_WIN());
+    /* title bar */
+    uint32_t tcol = wn->focused ? C_TITLEACT() : C_TITLE();
+    fill_round_rect_i(wx, wy, ww, TITLE_H, r, tcol);
+    vga_fill_rect(wx, wy+TITLE_H-1, ww, 1, desktop_theme?0xcbd5e1:0x111827);
+    /* clip bottom of title round */
+    vga_fill_rect(wx, wy+r, ww, TITLE_H-r, tcol);
+    /* buttons */
+    int bx = wx+10; int by = wy + (TITLE_H-BTN)/2;
+    draw_circle(bx+BTN/2, by+BTN/2, BTN/2, 0xff5f57); /* close red */
+    draw_circle(bx+BTN+8+BTN/2, by+BTN/2, BTN/2, 0xfebc2e); /* min yellow */
+    draw_circle(bx+2*(BTN+8)+BTN/2, by+BTN/2, BTN/2, 0x28c840); /* max green */
+    /* button symbols on hover/focus */
+    if (wn->focused) {
+        vga_draw_text(bx+3, by-1, "x", 0x7a1a16, 1);
+        vga_draw_text(bx+BTN+10, by-1, "-", 0x7a5a00, 1);
+        vga_draw_text(bx+2*(BTN+8)+3, by-1, "+", 0x0f5a1a, 1);
+    }
+    /* title */
+    vga_draw_text(wx + ww/2 - ((int)0)*4, wy+5, wn->title, C_TEXT(), 1);
+    /* border */
+    /* simple 1px border */
+    for(int x=wx; x<wx+ww; x++){ vga_put_px(x,wy, desktop_theme?0xcbd5e1:0x475569); vga_put_px(x,wy+wh-1, desktop_theme?0xcbd5e1:0x475569); }
+    for(int y=wy; y<wy+wh; y++){ vga_put_px(wx,y, desktop_theme?0xcbd5e1:0x475569); vga_put_px(wx+ww-1,y, desktop_theme?0xcbd5e1:0x475569); }
+
+    /* content */
+    int cx = wx+10, cy = wy+TITLE_H+10;
+    int cw = ww-20, ch = wh-TITLE_H-20;
+    if (wn->app == 0) {
+        /* terminal */
+        vga_fill_rect(cx-4, cy-4, cw+8, ch+8, desktop_theme?0xf8fafc:0x0f172a);
+        for (int rrow=0; rrow<TROWS && cy + rrow*16 < wy+wh-10; rrow++) {
+            for (int cc=0; cc<TCOLS && cx + cc*8 < wx+ww-10; cc++) {
+                char chh = term_grid[rrow][cc];
+                if (chh && chh != ' ') {
+                    char s[2]; s[0]=chh; s[1]=0;
+                    vga_draw_text(cx+cc*8, cy+rrow*16, s, desktop_theme?0x111827:0x86efac, 1);
+                }
+            }
+        }
+    } else if (wn->app == 1) {
+        vga_draw_text(cx, cy, "CruxOS v0.14.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
+        vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
+        vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
+    } else if (wn->app == 2) {
+        vga_draw_text(cx, cy, "Activity", C_TEXT(), 1);
+        uint64_t t = pit_ticks();
+        char buf[64]; int bi=0;
+        const char *p = "ticks: "; while(*p) buf[bi++]=*p++; 
+        /* number */
+        char tmp[24]; int ti=0; uint64_t v=t; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]=0; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
+        for(int k=0;tmp[k]&&bi<60;k++) buf[bi++]=tmp[k]; buf[bi]=0;
+        vga_draw_text(cx, cy+28, buf, C_MUTED(), 1);
+        extern uint64_t pmm_total_frames(void); extern uint64_t pmm_used_frames(void); extern uint64_t pmm_frame_size(void);
+        uint64_t used = pmm_used_frames()*pmm_frame_size()/1024;
+        uint64_t total = pmm_total_frames()*pmm_frame_size()/1024;
+        bi=0; p="mem: "; while(*p) buf[bi++]=*p++;
+        /* used */
+        ti=0; v=used; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]=0; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
+        for(int k=0;tmp[k]&&bi<60;k++) buf[bi++]=tmp[k];
+        buf[bi++]='/';
+        ti=0; v=total; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]=0; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
+        for(int k=0;tmp[k]&&bi<60;k++) buf[bi++]=tmp[k];
+        const char *suf=" KiB"; while(*suf && bi<63) buf[bi++]=*suf++; buf[bi]=0;
+        vga_draw_text(cx, cy+50, buf, C_MUTED(), 1);
+        vga_draw_text(cx, cy+80, "Events: telemetry active", C_MUTED(), 1);
+    }
+    /* resize grip */
+    for (int gy=0; gy<12; gy++) for (int gx=0; gx<12; gx++) {
+        if (gx+gy > 10) vga_put_px(wx+ww-14+gx, wy+wh-14+gy, desktop_theme?0x94a3b8:0x64748b);
+    }
+}
+
+static void draw_cursor(void) {
+    int x = mouse_x, y = mouse_y;
+    /* shadow */
+    for (int i=0;i<12;i++) {
+        for(int j=0;j<2+i/2;j++) vga_put_px(x+j+2, y+i+2, 0x000000);
+    }
+    /* pointer */
+    static const char *ptr[] = {
+        "X",
+        "XX",
+        "XXX",
+        "XXXX",
+        "XXXXX",
+        "XXXXXX",
+        "XXXXXXX",
+        "XXXXXXXX",
+        "XXXXXXXXX",
+        "XXXXXXXXXX",
+        "XXXXXXXX",
+        "XXXXXX",
+        "XX XXX",
+        "X  XXX",
+        "    XXX",
+        "     XX"
+    };
+    for(int row=0; row<16; row++){
+        const char *p = ptr[row];
+        for(int col=0; p[col]; col++){
+            if (p[col]=='X') vga_put_px(x+col, y+row, 0xf8fafc);
+        }
+    }
+    /* outline */
+    for(int row=-1; row<17; row++){
+        for(int col=-1; col<12; col++){
+            int inside = (row>=0 && row<16 && col>=0 && ptr[row][col] && ptr[row][col]=='X');
+            if (inside) continue;
+            /* check neighbor */
+            int adj=0;
+            for(int dy=-1;dy<=1;dy++) for(int dx=-1;dx<=1;dx++){
+                int rr=row+dy, cc=col+dx;
+                if(rr>=0&&rr<16&&cc>=0&&ptr[rr][cc]&&ptr[rr][cc]=='X') adj=1;
+            }
+            if(adj) vga_put_px(x+col,y+row,0x111827);
+        }
+    }
+}
+
+static void draw_menu(void){
+    if (!menu_open) return;
+    int mx=8, my=MENUBAR_H+2, mw=180, mh=120;
+    draw_shadow(mx,my,mw,mh,8);
+    fill_round_rect_i(mx,my,mw,mh,8, desktop_theme?0xffffff:0x1f2937);
+    vga_draw_text(mx+12, my+10, "About CruxOS", C_TEXT(), 1);
+    vga_draw_text(mx+12, my+34, "Open Terminal", C_TEXT(), 1);
+    vga_draw_text(mx+12, my+58, "Toggle Theme", C_TEXT(), 1);
+    vga_draw_text(mx+12, my+82, "Close Menu", C_MUTED(), 1);
+}
+
+static void draw_context(void){
+    if (!ctx_open) return;
+    int mw=170, mh=96;
+    draw_shadow(ctx_x,ctx_y,mw,mh,8);
+    fill_round_rect_i(ctx_x,ctx_y,mw,mh,8, desktop_theme?0xffffff:0x1f2937);
+    vga_draw_text(ctx_x+12, ctx_y+10, "Open Terminal", C_TEXT(), 1);
+    vga_draw_text(ctx_x+12, ctx_y+34, "Open Activity", C_TEXT(), 1);
+    vga_draw_text(ctx_x+12, ctx_y+58, "Toggle Theme", C_TEXT(), 1);
+}
+
+static int new_window(const char *title, int x, int y, int w, int h, int app) {
+    if (nwin >= MAXW) return -1;
+    Window *wn = &wins[nwin];
+    wn->x=x; wn->y=y; wn->w=w; wn->h=h;
+    wn->ox=x; wn->oy=y; wn->ow=w; wn->oh=h;
+    int i=0; while (title[i] && i<31) { wn->title[i]=title[i]; i++; } wn->title[i]=0;
+    wn->visible=1; wn->minimized=0; wn->maximized=0;
+    wn->focused=0; wn->dragging=0; wn->resizing=0;
+    wn->open_anim=8; wn->close_anim=0; wn->dox=0; wn->doy=0; wn->app=app;
+    return nwin++;
+}
+
+void desktop_init(void) {
+    W = (int)vga_width(); H = (int)vga_height();
+    if (W==0) W=1024; if (H==0) H=768;
+    mouse_set_bounds(W, H);
+    mouse_x = W/2; mouse_y = H/2;
+    for (int r=0;r<TROWS;r++) for(int c=0;c<TCOLS;c++) term_grid[r][c]=' ';
+    new_window("Terminal", 60, 80, 520, 360, 0);
+    new_window("About CruxOS", 620, 100, 320, 240, 1);
+    new_window("Activity", 620, 360, 320, 240, 2);
+    wins[0].focused = 1; focused_win = 0;
+    desktop_on = 1;
+}
+
+void desktop_boot_splash(int step, int total) {
+    W = (int)vga_width(); H = (int)vga_height();
+    if (W==0) W=1024; if (H==0) H=768;
+    /* gradient background */
+    for (int y=0;y<H;y++) {
+        uint32_t c = lerp_color(0x0a0f1f, 0x1a2744, y, H);
+        for (int x=0;x<W;x++) vga_put_px(x,y,c);
+    }
+    vga_draw_text((W-6*8*4)/2, H/2 - 70, "CruxOS", 0x60a5fa, 4);
+    vga_draw_text((W-200)/2, H/2 - 10, "Booting kernel...", 0x94a3b8, 1);
+    int bw = W*2/3; int bh = 16;
+    int bx = (W-bw)/2; int by = H/2 + 30;
+    vga_fill_rect(bx, by, bw, bh, 0x1e293b);
+    int fill = (total>0) ? (bw*step/total) : 0;
+    vga_fill_rect(bx, by, fill, bh, 0x2563eb);
+    for (int i=0;i<bw;i++){ vga_put_px(bx+i,by,0x3b82f6); vga_put_px(bx+i,by+bh-1,0x3b82f6);}
+    for (int i=0;i<bh;i++){ vga_put_px(bx,by+i,0x3b82f6); vga_put_px(bx+bw-1,by+i,0x3b82f6);}
+    vga_flush();
+}
+
+int desktop_active(void) { return desktop_on; }
+void desktop_set_active(int v) { desktop_on = v; if (v) desktop_render(); }
+
+void desktop_render(void) {
+    W = (int)vga_width(); H = (int)vga_height();
+    if (W==0) W=1024; if (H==0) H=768;
+    draw_wallpaper();
+    draw_menubar();
+    /* z-order: draw minimized-to-dock? no */
+    for (int i=0;i<nwin;i++) {
+        if (!wins[i].visible || wins[i].minimized) continue;
+        draw_window(&wins[i]);
+    }
+    draw_dock();
+    draw_menu();
+    draw_context();
+    draw_cursor();
+    vga_flush();
+}
+
+void desktop_handle_mouse(void) {
+    if (!desktop_on) return;
+    static int prev_left = 0;
+    int left = mouse_left;
+    int mx = mouse_x, my = mouse_y;
+
+    /* dock hover grow handled in draw */
+
+    /* dragging */
+    for (int i=0;i<nwin;i++) {
+        if (wins[i].dragging) {
+            if (left) { wins[i].x = mx - wins[i].dox; wins[i].y = my - wins[i].doy; if (wins[i].y < MENUBAR_H) wins[i].y = MENUBAR_H; return; }
+            else { wins[i].dragging = 0; }
+        }
+        if (wins[i].resizing) {
+            if (left) { int nw = mx - wins[i].x; int nh = my - wins[i].y; if (nw < 140) nw = 140; if (nh < 100) nh = 100; wins[i].w = nw; wins[i].h = nh; return; }
+            else { wins[i].resizing = 0; }
+        }
+    }
+
+    /* click handling */
+    if (left && !prev_left) {
+        /* menubar menu button */
+        if (my < MENUBAR_H && mx < 70) { menu_open = !menu_open; ctx_open = 0; prev_left = left; return; }
+        if (menu_open) {
+            /* check menu items */
+            int mmx=8, mmy=MENUBAR_H+2;
+            if (mx>=mmx && mx<mmx+180 && my>=mmy && my<mmy+120) {
+                int idx = (my - (mmy+4)) / 24;
+                if (idx==0) { /* about */ for(int j=0;j<nwin;j++){ if(wins[j].app==1){wins[j].visible=1;wins[j].minimized=0;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
+                if (idx==1) { /* terminal */ for(int j=0;j<nwin;j++){ if(wins[j].app==0){wins[j].visible=1;wins[j].minimized=0;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
+                if (idx==2) { desktop_set_theme(!desktop_theme); }
+                menu_open = 0;
+                prev_left = left; return;
+            }
+            menu_open = 0;
+        }
+        /* context menu hit? */
+        if (ctx_open) {
+            if (mx>=ctx_x && mx<ctx_x+170 && my>=ctx_y && my<ctx_y+96) {
+                int idx = (my - (ctx_y+4)) / 24;
+                if (idx==0) { for(int j=0;j<nwin;j++){ if(wins[j].app==0){wins[j].visible=1;wins[j].minimized=0;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
+                if (idx==1) { for(int j=0;j<nwin;j++){ if(wins[j].app==2){wins[j].visible=1;wins[j].minimized=0;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
+                if (idx==2) { desktop_set_theme(!desktop_theme); }
+                ctx_open = 0;
+                prev_left = left; return;
+            }
+            ctx_open = 0;
+        }
+        /* dock */
+        int icons = 4;
+        int slot = 72;
+        int dw = icons*slot + 20;
+        int ddx = (W-dw)/2; int ddy = H - DOCK_H - 6;
+        for (int i=0;i<icons;i++) {
+            int ix = ddx + 10 + i*slot; int iy = ddy + 10;
+            if (mx>=ix-6 && mx<ix+slot-6 && my>=iy-6 && my<iy+DOCK_H) {
+                if (i==0) { for(int j=0;j<nwin;j++){ if(wins[j].app==0){wins[j].visible=1;wins[j].minimized=0;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
+                if (i==1) { for(int j=0;j<nwin;j++){ if(wins[j].app==1){wins[j].visible=1;wins[j].minimized=0;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
+                if (i==2) { for(int j=0;j<nwin;j++){ if(wins[j].app==2){wins[j].visible=1;wins[j].minimized=0;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
+                if (i==3) { /* trash: minimize all */ for(int j=0;j<nwin;j++) wins[j].minimized=1; }
+                prev_left = left; return;
+            }
+        }
+        /* windows */
+        int hit = -1;
+        for (int i=nwin-1;i>=0;i--) {
+            if (!wins[i].visible || wins[i].minimized) continue;
+            if (mx>=wins[i].x && my>=wins[i].y && mx<wins[i].x+wins[i].w && my<wins[i].y+wins[i].h) { hit=i; break; }
+        }
+        if (hit>=0) {
+            /* bring to front */
+            Window tmp = wins[hit];
+            for (int k=hit;k<nwin-1;k++) wins[k]=wins[k+1];
+            wins[nwin-1]=tmp;
+            /* recompute focused_win index */
+            focused_win = nwin-1;
+            for (int j=0;j<nwin;j++) wins[j].focused = (j==focused_win);
+            Window *wn = &wins[focused_win];
+            int bx = wn->x + 10;
+            int by = wn->y + (TITLE_H-BTN)/2;
+            /* buttons */
+            if (my < wn->y + TITLE_H) {
+                if (mx>=bx && mx<bx+BTN && my>=by && my<by+BTN) { wn->close_anim = 10; prev_left=left; return; }
+                if (mx>=bx+BTN+8 && mx<bx+BTN+8+BTN && my>=by && my<by+BTN) { wn->minimized = 1; prev_left=left; return; }
+                if (mx>=bx+2*(BTN+8) && mx<bx+2*(BTN+8)+BTN && my>=by && my<by+BTN) {
+                    if (!wn->maximized) { wn->ox=wn->x; wn->oy=wn->y; wn->ow=wn->w; wn->oh=wn->h; wn->x=0; wn->y=MENUBAR_H; wn->w=W; wn->h=H-MENUBAR_H-DOCK_H-12; wn->maximized=1; }
+                    else { wn->x=wn->ox; wn->y=wn->oy; wn->w=wn->ow; wn->h=wn->oh; wn->maximized=0; }
+                    prev_left=left; return;
+                }
+                wn->dragging = 1; wn->dox = mx - wn->x; wn->doy = my - wn->y;
+            } else if (mx >= wn->x + wn->w - 14 && my >= wn->y + wn->h - 14) {
+                wn->resizing = 1;
+            }
+            prev_left = left; return;
+        }
+        /* desktop background click: context menu */
+        ctx_open = 1; ctx_x = mx; ctx_y = my;
+        if (ctx_x + 170 > W) ctx_x = W - 180;
+        if (ctx_y + 96 > H) ctx_y = H - 100;
+        menu_open = 0;
+    }
+    /* double click detection: open app on icon? (desktop has none) */
+    prev_left = left;
+}
+
+void desktop_handle_key(int c) {
+    if (!desktop_on) return;
+    if (c == 27) { menu_open = 0; ctx_open = 0; return; }
+    if (focused_win>=0 && focused_win<nwin && wins[focused_win].app==0) {
+        if (c == '\r' || c == '\n') term_putc('\n');
+        else if (c == '\b') term_putc('\b');
+        else term_putc((char)c);
+    }
+    /* keyboard menu: 'm' toggles menu */
+    if (c == 'm') { menu_open = !menu_open; ctx_open = 0; }
+    if (c == 'l') { desktop_set_theme(1); }
+    if (c == 'd') { desktop_set_theme(0); }
+}
+
+void desktop_term_putc(char c) { term_putc(c); }
+void desktop_set_theme(int t) { desktop_theme = t ? 1 : 0; if (desktop_on) desktop_render(); }
+int desktop_get_theme(void) { return desktop_theme; }
+void desktop_draw(void) { desktop_render(); }
