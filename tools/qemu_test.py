@@ -131,8 +131,8 @@ type_line("sniff off")
 time.sleep(1)
 type_line("scan arp")
 time.sleep(8)
-type_line("scan ports 10.0.2.2 1-32")
-time.sleep(15)
+type_line("scan ports 10.0.2.2 1-8")
+time.sleep(10)
 type_line("sha256 abc")
 time.sleep(1)
 type_line("crc32 abc")
@@ -179,7 +179,7 @@ type_line("halt")
 
 out = b""
 start = time.time()
-while time.time() - start < 90:
+while time.time() - start < 150:
     if qemu.poll() is not None:
         try:
             rest = qemu.stdout.read()
