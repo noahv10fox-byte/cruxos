@@ -69,6 +69,9 @@ for c in ["nslookup example.com","sniff on","sniff stats","sniff clear","sniff o
 # crack
 type_line("crack 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8")
 time.sleep(2)
+# linux compat
+type_line("linux /linux/hello")
+time.sleep(2)
 
 # F1 / Alt+Tab exercise (must not hang)
 for _ in range(3):
@@ -92,7 +95,7 @@ except Exception: qemu.kill()
 
 text = out.decode("utf-8", errors="ignore")
 # basic checks
-needed = ["CruxOS v0.21.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps"]
+needed = ["CruxOS v0.22.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps", "LINUX_HELLO_OK"]
 for n in needed:
     if n.lower() not in text.lower():
         print("MISSING:", n)
