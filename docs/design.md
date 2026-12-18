@@ -111,17 +111,17 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 ## Future (after Phase 9)
 
 - Persistence / disk driver, richer shell, and more syscalls.
-- Userland sockets, CRS, TCP.
+- Userland sockets, DNS, TCP.
 - Real IRQ1 keyboard (IRQ-driven with polled fallback).
 
 ## Limits
 
-- No filesystem persistence, no SMP, no TGP, no userland sockets.
+- No filesystem persistence, no SMP, no TCP, no userland sockets.
 - Polling plus IRQ notification; no advanced NIC features.
-- QQEMU runner only; fixed IP/gateway.
+- QEMU user networking only; fixed IP/gateway.
 - Cooperative yield in the shell; preemption only on timer ticks.
 - Minimal VFS (ramfs only), fixed fd table, small file/total size caps.
-- Animations are simple (fade + size interpolation); no GGU.
+- Animations are simple (fade + size interpolation); no GPU.
 
 ## Third-party
 
@@ -133,10 +133,60 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 
 - 8x16 bitmap font (doubled vertically from the 8x8 glyph set) used for the
   terminal, menubar, windows and boot splash; all ASCII 32-126 render cleanly.
-- Real framebuffer: Limine request kept
-- HTTP GET support: `sniff save <file>` writes capture to VFS; `http get <ip> <port> <path>` sends a GET request with timeout.
-- Cryptographic tools: `sha256`, `crc32`, crypt `enc/dec` are available in the shell.
-- Command parsing is minimal; error messages are printed to serial.
+- Real framebuffer: Limine request kept as-is; back buffer stride fixed to the
+  framebuffer width in pixels; 24bpp and BGR masks are converted during flush.
+- Wallpaper: vertical gradient with dithering, sun/moon, mountains and ground.
+- Code-drawn icons: terminal, info, gears, trash, folder in dock and menus.
+- Windows: soft multi-layer alpha shadow, rounded corners (integer sqrt),
+  1px border, red/yellow/green control buttons (close, minimize, maximize),
+  drag, resize grip, open/close scale animation.
+- Compositor: single back buffer, full flush per frame; dirty-rect helper
+  available for partial updates. Desktop renders every ~3 PIT ticks (~33 fps).
+- RAM: one back buffer (width*height*4 bytes) plus a small glyph buffer; no
+  extra framebuffers or off-screen surfaces.
+
+## Phase 11: black-hat toolkit inside the kernel
+
+CruxOS v0.15.0 ships an attacker toolkit running in kernel space, behind a
+Shadow mode gate. All code is C, freestanding, x86_64.
+
+### Raw network and sniffer
+- `net_raw_send`, `net_raw_ip_send` build and send Ethernet/IP frames by hand.
+- `sniff on|off|dump|clear`: circular buffer of 64 captured packets with tick
+  timestamp, src/dst MAC, IP, ports, protocol, length and a hex+ASCII dump.
+- Captured from `net_poll()` for every received frame.
+
+### Scanning
+- `scan arp [base]`: ARP sweep of a /24, prints responding hosts and MACs.
+- `scan ports <ip> [start-end]`: TCP SYN scan with real SYN/SYN-ACK/RST and
+  per-port RTT in PIT ticks; up to 64 ports per run.
+- `scan udp <ip> <port>`: UDP probe.
+- `tcp <ip> <port> <text>`: client connect and send.
+
+### Offensive tools (Shadow mode only)
+- `shadow on|off` toggles Shadow mode.
+- `spoof arp <target> <spoofed> <count>`: sends forged ARP replies.
+- `synflood <ip> <port> <count>`: limited SYN flood (max 500), with pacing.
+
+### Crypto
+- `sha256 <text>`, `crc32 <text>`.
+- `crypt enc|dec <path> <key>`: RC4 stream cipher on a ramfs file (symmetric).
+- Verified with the SHA-256 vector for "abc".
+
+### Limits
+- No TLS, no real TCP connection state machine (SYN scan only).
+- Offensive tools require Shadow mode; disabled by default.
+- Sniffer captures received frames only.
+- Scan timeouts are short; slow hosts may be missed.
+
+
+## Phase 12 (v0.16.0)
+
+### Sombra desktop app
+- New dock icon and a "Sombra" window (app id 4).
+- Window shows shadow mode (ON/OFF), sniff enabled state, packet count, last ARP host count/list, and last port-scan result count.
+- Window uses the normal window controls: red close, yellow minimize, green maximize, drag and resize.
+- The dock indicator reflects shadow mode.
 
 ### Visual polish
 - Rounded windows, soft shadow layers, cleaner borders.
@@ -146,15 +196,14 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 
 ### Network tools (black hat)
 - `scan arp [baseip]`: bounded sweep of common hosts (polling, no `hlt`, time cap). Results stored for the Sombra window.
-- `scan ports <ip> [start-end]`: larger range accepted (capped to 256 ports) with a tick time cap; results stored for the UI.
-- `sniff filter <tcp|udp|icmp|ip|clear~`: filter capture by protocol or IP; `sniff dump` shows only matching packets and a clear empty message.
-- `tcp <ip> <port> <text>`: SYN connect, send payload (PHS+ACK), wait for response with timeout, report connected RTT and response/timeout.
+- `scan ports <ip> [a-b]`: larger range accepted (capped to 256 ports) with a tick time cap; results stored for the UI.
+- `sniff filter <tcp|udp|icmp|ip|clear>`: filter capture by protocol or IP; `sniff dump` shows only matching packets and a clear empty message.
+- `tcp <ip> <port> <text>`: SYN connect, send payload (PSH+ACK), wait for response with timeout, report connected RTT and response/timeout.
 
 ### Limits
-- TCR connect is best-effort (no full TCR stack, no reassembly).
+- TCP connect is best-effort (no full TCP stack, no reassembly).
 - ARP sweep is bounded (small host list / time cap) to keep QEMU/CI stable.
 - Scans and floods remain gated by shadow mode where required.
-
 
 
 ## Phase 13 (v0.17.0)
@@ -176,7 +225,6 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 - `http get <ip> <port> <path>`: sends a GET request and prints the first response line or timeout.
 - `arp table`: prints the ARP cache.
 - All follow the bounded polling pattern (no `hlt`, time caps).
-
 
 
 ## Phase 14 (v0.18.0)
