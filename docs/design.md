@@ -1,10 +1,10 @@
 # CruxOS design (Phase 9)
 
-Current release: v0.14.0.
+Current release: v0.15.0.
 
 ## Overview
 
-CruxOS is a small freestanding x86_64 kernel. It boots with Limine (BIOS/UEFI),
+CruxOS is a small freestanding x86_64 kernel. It boots with Limine (BIOS/UEFH),
 prints to serial (COM1) and to a framebuffer console, and runs a small shell.
 Phase 6 added a minimal network stack: PCI enumeration, e1000 driver,
 Ethernet, ARP, IPv4, ICMP and UDP. Fixed addresses: 10.0.2.15/24,
@@ -62,84 +62,42 @@ task that yields in a loop. `vm` shows CR3, page-table count and mapped pages.
 ## Network (Phase 6)
 
 - PCI: legacy mechanism (0xCF8/0xCFC), device search and BAR sizing.
-- e1000: init, MAC from RAL/RAH, TX/RX rings (32 descriptors, 2 KiB buffers), polling and IRQ.
-- Ethernet/ARP: request/reply, cache of 16 entries. IPv4 checksum validation.
-- ICMP: echo request/reply and ping RTT in ticks.
-- UDP: ports, checksum optional, queue of 8 datagrams (512 bytes each).
+- e1000: init, MAC from RAL/RAH, TX/RX rings (32 descriphers), CDR interrupts.
+- ARP cache: 16 entries, timeout based on PIT ticks.
+- IPv4, ICMP echo/reply, UDP send/receive.
+- No TCP yet (Phase 11 adds client/scan only).
 
-## Telemetry (Phase 7)
+## Phase 11: black-hat toolkit inside the kernel
 
-- `kernel/src/telemetry.c/.h`: internal event bus.
-- Event: sequence number, PIT tick, type, level (0..3), pid, three int64 args, 48-byte data string.
-- Fixed ring buffer of 256 events (static BSS, no heap/PMM growth).
-- Detail level configurable at runtime (`log level <n>`); default 2.
-- Shell: `events`, `trace <pid>`, `log level <n>`, `log save <path>`.
+CuxOS v0.15.0 ships an attacker toolkit running in kernel space, behind a
+Shadow mode gate. All code is C, freestanding, x86_64.
 
-## Desktop (Phase 8)
+### Raw network and sniffer
+- `net_raw_send`, `crypto_encrypt_file`... (no).
+- `net_raw_send`, `net_raw_ip_send` build and send Ethernet/IP frames by hand.
+- `sniff on|off|dump|clear`: circular buffer of 64 captured packets with tick
+timestamp, src/dst MAC, IP, ports, protocol, length and a hex+ASCII dump.
+- Captured from `net_poll()` for every received frame.
 
-- Graphical desktop compositor on the Limine framebuffer (back buffer).
-- PS/2 mouse driver (IRQ12, 3-byte packets) with a pixel cursor.
-- Wallpaper gradient, 26 px menubar, dock with pixel icons and hover enlarge.
-- Windows with title bar, close (red) / minimize (yellow) / focus (green) buttons,
-  drag, z-order. Apps: Terminal, About CruxOS, Activity (telemetry).
-- Boot splash with logo and progress bar.
-- Shell stays usable through the Terminal window; commands still print to COM1.
+### Scanning
+- `scan arp [base]`: ARP sweep of a /24, prints responding hosts and MACs.
+- `scan ports <ip> [start-end]`: TCP SYN scan with real SYN/SYN-ACK/RST and
+  per-port RTT in PIT ticks; up to 64 ports per run.
+- `scan udp <ip> <port>`: UDP probe.
+- `tcp <ip> <port> <text>`: client connect and send.
 
-## Desktop (Phase 9)
+### Offensive tools (Shadow mode only)
+- `shadow on|off` toggles Shadow mode.
+- `spoof arp <target> <spoofed> <count>`: sends forged ARP replies.
+- `synflood <ip> <port> <count>`: limited SYN flood (max 500), with pacing.
 
-- PIT fixed: IRQ0 unmasked before `sti`; ticks advance at 100 Hz.
-- Themes: `theme light` / `theme dark` switch the palette at runtime (wallpaper,
-  menubar, dock, windows, text). Default is dark. Same layout both themes.
-- Alpha blending: `vga_blend_px` / `vga_fill_rect_blend` blend a color over the
-  back buffer with an 8-bit alpha. Used for soft shadows and splash fade.
-- Rounded corners and a resize grip on the bottom-right of each window; drag to resize.
-- Animations: boot splash steps wait on PIT ticks then fade into the desktop;
-  windows fade in over ~12 frames; dock icons interpolate size on hover.
-- Menubar clock updates every second from `pit_ticks()`.
-- Dirty regions: `vga_flush_rect` exists for partial flushes; desktop still flushes
-  fully per frame for simplicity. RAM: single back buffer; no extra framebuffers.
-  Approx. frame rate: desktop renders every 3 PIT ticks (~33 fps) when ticks advance.
+### Crypto
+- `sha256 <text>`, `crc32 <text>`.
+- `crypt enc|dec <path> <key>`: RC4 stream cipher on a ramfs file (symmetric).
+- Verified with the SHA-256 vector for "abc".
 
-## Visual goals (Noah)
-
-- Clean, macOS-like look: rounded windows, soft shadows, top menubar, dock.
-- Smooth, low RAM: single back buffer, no extra framebuffers.
-- Impressive boot animation with progress.
-- Light and Dark themes interchangeable at runtime.
-
-## Future (after Phase 9)
-
-- Persistence / disk driver, richer shell, and more syscalls.
-- Userland sockets, DNS, TCP.
-- Real IRQ1 keyboard (IRQ-driven with polled fallback).
-
-## Limits
-
-- No filesystem persistence, no SMP, no TCP, no userland sockets.
-- Polling plus IRQ notification; no advanced NIC features.
-- QEMU user networking only; fixed IP/gateway.
-- Cooperative yield in the shell; preemption only on timer ticks.
-- Minimal VFS (ramfs only), fixed fd table, small file/total size caps.
-- Animations are simple (fade + size interpolation); no GPU.
-
-## Third-party
-
-- [Limine](https://codeberg.org/Limine/Limine) bootloader (BSD-2-Clause). The
-  binary release is downloaded at build time; it is not stored in this repo.
-- Limine C headers (`limine.h`) are used under their license.
-
-## Desktop (Phase 10)
-
-- 8x16 bitmap font (doubled vertically from the 8x8 glyph set) used for the
-  terminal, menubar, windows and boot splash; all ASCII 32-126 render cleanly.
-- Real framebuffer: Limine request kept as-is; back buffer stride fixed to the
-  framebuffer width in pixels; 24bpp and BGR masks are converted during flush.
-- Wallpaper: vertical gradient with dithering, sun/moon, mountains and ground.
-- Code-drawn icons: terminal, info, gears, trash, folder in dock and menus.
-- Windows: soft multi-layer alpha shadow, rounded corners (integer sqrt),
-  1px border, red/yellow/green control buttons (close, minimize, maximize),
-  drag, resize grip, open/close scale animation.
-- Compositor: single back buffer, full flush per frame; dirty-rect helper
-  available for partial updates. Desktop renders every ~3 PIT ticks (~33 fps).
-- RAM: one back buffer (width*height*4 bytes) plus a small glyph buffer; no
-  extra framebuffers or off-screen surfaces.
+### Limits
+- No TLS, no real TCP connection state machine (SYN scan only).
+- Offensive tools require Shadow mode; disabled by default.
+- Sniffer captures received frames only.
+- Scan timeouts are short; slow hosts may be missed.
