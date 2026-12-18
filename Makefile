@@ -15,7 +15,7 @@ LDFLAGS := -m64 -nostdlib -static -no-pie \
 	-Wl,-z,max-page-size=0x1000 \
 	-Wl,-T,kernel/linker-scripts/$(ARCH).lds
 
-SRCS := $(filter-out kernel/src/vfs.c,$(shell find kernel/src -name '*.c')) build/vfs_big.c
+SRCS := $(shell find kernel/src -name '*.c')
 ASMS := $(shell find kernel/src -name '*.S')
 OBJS := $(patsubst kernel/src/%.c, build/obj/%.c.o, $(SRCS)) $(patsubst kernel/src/%.S, build/obj/%.S.o, $(ASMS))
 
@@ -28,20 +28,11 @@ BUSYBOX_BIN := build/busybox
 
 all: $(IMAGE)
 
-build/vfs_big.c: kernel/src/vfs.c
-	mkdir -p build
-	sed -e 's/#define VFS_MAX_FILE 4096/#define VFS_MAX_FILE (256 * 1024)/' \
-	    -e 's/#define VFS_MAX_TOTAL (64 \* 1024)/#define VFS_MAX_TOTAL (512 * 1024)/' $< > $@
-
 $(KERNEL): $(OBJS) kernel/include/font8x8.h kernel/include/user_hello_blob.h kernel/include/linux_hello_blob.h
 	mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
 build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h kernel/include/user_hello_blob.h kernel/include/linux_hello_blob.h kernel/assets/wallpapers_pack.h
-	mkdir -p $(@D)
-	$(CC) $(CFLAGS) -c $< -o $@
-
-build/obj/build/%.c.o: build/%.c kernel/include/font8x8.h kernel/include/user_hello_blob.h kernel/include/linux_hello_blob.h kernel/assets/wallpapers_pack.h
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -113,6 +104,6 @@ clean:
 	rm -rf build iso_root $(IMAGE) $(OBJS) $(OBJS:.o=.d)
 
 distclean: clean
-	rm -rf $(LIMINE_DIR) $(LIMINE_TARBALL)
+	rm -rf $(LIMINE_DIR) $(LIMINE_TARBALL) $(BUSYBOX_BIN)
 
 -include $(OBJS:.o=.d)
