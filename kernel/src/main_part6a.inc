@@ -46,6 +46,32 @@ void kmain(void) {
             vfs_file_write(n, linux_hello_blob, linux_hello_blob_len, &pos);
         }
     }
+    /* expose busybox in VFS if provided as a Limine module */
+    vfs_mkdir("/bin");
+    if (module_request.response != NULL) {
+        struct limine_module_response *mr = module_request.response;
+        for (uint64_t mi = 0; mi < mr->module_count; mi++) {
+            struct limine_file *mf = mr->modules[mi];
+            if (!mf || !mf->address || mf->size == 0) continue;
+            const char *pp = mf->path;
+            int is_busy = 0;
+            if (pp) {
+                size_t pl = 0;
+                while (pp[pl]) pl++;
+                if (pl >= 7 && pp[pl-7]=='b' && pp[pl-6]=='u' && pp[pl-5]=='s' && pp[pl-4]=='y' && pp[pl-3]=='b' && pp[pl-2]=='o' && pp[pl-1]=='x') is_busy = 1;
+            }
+            if (!is_busy) continue;
+            uint64_t addr = (uint64_t)mf->address;
+            if (addr < 0xffff800000000000ULL && hhdm_offset != 0) addr += hhdm_offset;
+            vfs_create("/bin/busybox");
+            struct vfs_node *bnb = vfs_resolve("/bin/busybox");
+            if (bnb) {
+                size_t pos = 0;
+                vfs_file_write(bnb, (const void *)addr, mf->size, &pos);
+            }
+            break;
+        }
+    }
     gdt_init();
     telemetry_init();
     task_init();
