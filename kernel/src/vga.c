@@ -41,7 +41,7 @@ static void draw_cell(int row, int col) {
     for (int yy = 0; yy < 16; yy++) {
         unsigned char bits = glyph[yy];
         for (int xx = 0; xx < 8; xx++) {
-            uint32_t color = (bits & (1 << (7 - xx))) ? fg : bg;
+            uint32_t color = (bits & (1 << xx)) ? fg : bg;
             if (is_cursor && cursor_visible && xx < 2) color = fg;
             put_px(col * 8 + xx, row * 16 + yy, color);
         }
@@ -242,7 +242,7 @@ void vga_draw_char(int x, int y, char ch, uint32_t fg, int scale) {
     for (int yy = 0; yy < 16; yy++) {
         unsigned char bits = glyph[yy];
         for (int xx = 0; xx < 8; xx++) {
-            if (bits & (1 << (7 - xx))) {
+            if (bits & (1 << xx)) {
                 for (int sy = 0; sy < scale; sy++)
                     for (int sx = 0; sx < scale; sx++)
                         put_px(x + xx * scale + sx, y + yy * scale + sy, fg);
