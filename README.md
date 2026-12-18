@@ -3,7 +3,7 @@
 CruxOS is a small, self-made operating system project written in C and x86_64 assembly.
 It is freestanding (no Linux, no libc) and boots on QEMU with the Limine bootloader.
 
-Current release: v0.17.0.
+Current release: v0.18.0.
 
 ## What this is (and is not)
 
@@ -26,6 +26,7 @@ Current release: v0.17.0.
 - Phase 11: Raw network, sniff/scan/crypto/shadow toolkit (v0.15.0).
 - Phase 12: Sombra desktop app, macOS polish, richer scan/sniff/tcp (v0.16.0).
 - Phase 13: macOS-level visual polish, Sombra status, deeper black-hat tools (v0.17.0).
+- Phase 14: Files app, recon, restore animation, deeper network tests (v0.18.0).
 
 ## Build and run
 
@@ -53,6 +54,12 @@ The Makefile downloads the Limine binary release (v8.x) automatically on first b
 - `shadow <on|off>` - toggle shadow mode
 
 See `tools/qemu_test.py` for the CI smoke test.
+
+## Phase 14 (v0.18.0)
+
+- Desktop: Files app (id 5) lists VFS and previews file content; dock icon; restore animation on window restore; more menubar items; clock advances.
+- Black hat: `recon <ip>` (ping, ARP cache, 20 common ports) summary; `sniff filter ip <x>` tested; `spoof arp` and `synflood` bounded tests; `scan ports` range 20-40.
+- Version v0.18.0 in about, banner and desktop.
 
 ## Phase 11 (v0.15.0)
 
