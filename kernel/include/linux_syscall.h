@@ -1,6 +1,7 @@
 #ifndef LINUX_SYSCALL_H
 #define LINUX_SYSCALL_H
 #include <stdint.h>
+#include <stddef.h>
 #include "syscall.h"
 
 void linux_syscall_init(void);
