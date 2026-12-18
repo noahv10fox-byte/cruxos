@@ -104,6 +104,17 @@ void recon_run(uint32_t ip, void (*out)(const char*)) {
             const char *rt = " rtt="; while (*rt && bi < 120) buf[bi++] = *rt++;
             put_u64(buf, &bi, (uint64_t)res[i].rtt_ticks);
             buf[bi] = 0; out(buf);
+            /* banner grab (bounded) for open ports */
+            char banner[64]; banner[0] = 0;
+            int brtt = 0;
+            int br = banner_grab(ip, res[i].port, banner, sizeof(banner), &brtt);
+            if (br == 0 && banner[0]) {
+                bi = 0; p = "recon: banner "; while (*p && bi < 120) buf[bi++] = *p++;
+                put_u64(buf, &bi, res[i].port);
+                const char *sp = ": "; while (*sp && bi < 120) buf[bi++] = *sp++;
+                const char *bb = banner; int cnt = 0; while (*bb && bi < 120 && cnt < 48) { buf[bi++] = *bb++; cnt++; }
+                buf[bi] = 0; out(buf);
+            }
         } else if (res[i].state == 1) closed_n++;
         else filt_n++;
     }

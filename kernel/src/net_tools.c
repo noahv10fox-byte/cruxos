@@ -39,7 +39,7 @@ int sniff_save(const char *path) {
 }
 
 /* ---------- http_get ---------- */
-int http_get(uint32_t ip, uint16_t port, const char *path, char *resp, size_t respsz, int *rtt_ticks) {
+int http_get(uint32_t ip, uint16_t port, const char *path, char *resp, size_t respsz, int *rtt_ticks, int full) {
     if (!net_present()) return -1;
     tcp_resp_clear();
     uint64_t t0 = pit_ticks();
@@ -87,7 +87,7 @@ int http_get(uint32_t ip, uint16_t port, const char *path, char *resp, size_t re
         size_t end = n;
         for (size_t i = 0; i < n; i++) {
             resp[i] = (char)tcp_resp_buf[i];
-            if (end == n && (tcp_resp_buf[i] == '\r' || tcp_resp_buf[i] == '\n')) end = i;
+            if (!full && end == n && (tcp_resp_buf[i] == '\r' || tcp_resp_buf[i] == '\n')) end = i;
         }
         resp[end] = '\0';
     }
