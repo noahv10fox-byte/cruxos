@@ -601,12 +601,12 @@ static void cmd_scan(const char *arg) {
         for (int k=0;k<4;k++){ char nb[4]; int ni=0; uint8_t vv=(uint8_t)((netbase>>(k*8))&0xFF); if(vv==0) nb[ni++]='0'; while(vv>0){nb[ni++]='0'+(vv%10);vv/=10;} nb[ni]='\0'; for(int a=0,b=ni-1;a<b;a++,b--){char x=nb[a];nb[a]=nb[b];nb[b]=x;} outs(nb); if(k<3) outs("."); }
         outs("/24\n");
         int found = 0;
-        /* scan likely hosts + small range */
-        int candidates[8] = {1,2,3,10,15,100,254,0};
-        for (int ci = 0; candidates[ci] != 0 && ci < 8; ci++) {
+        /* scan likely hosts only (fast) */
+        int candidates[4] = {2,15,3,1};
+        for (int ci = 0; ci < 4; ci++) {
             uint32_t ipu = netbase | ((uint32_t)candidates[ci] << 24);
             uint8_t mac[6];
-            if (net_arp_resolve(ipu, mac, 5) == 0) {
+            if (net_arp_resolve(ipu, mac, 2) == 0) {
                 found++;
                 outs("  host: ");
                 uint32_t ip = ipu;
@@ -619,9 +619,7 @@ static void cmd_scan(const char *arg) {
                 outs("\n");
             }
         }
-        /* also try scan_arp for count */
-        int f2=0; scan_arp(netbase, &f2);
-        outs("scan arp: found "); print_u64((uint64_t)(found>0?found:f2)); outs(" hosts\n");
+        outs("scan arp: found "); print_u64((uint64_t)found); outs(" hosts\n");
     } else if (strncmp(arg, "ports", 5) == 0) {
         const char *p = arg + 5; while (*p==' '||*p=='\t') p++;
         if (!*p) { print_err("usage: scan ports <ip> [start-end]\n"); return; }
