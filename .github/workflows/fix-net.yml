@@ -1,0 +1,120 @@
+name: Sync net fix
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Restore net.c and apply TTL support
+        run: |
+          curl -fsSL -o kernel/src/net.c https://raw.githubusercontent.com/noahv10fox-byte/cruxos/e0434f9a06c53372d89c2b6ae488752c31035ce6/kernel/src/net.c
+          cat > /tmp/patch_net.py <<'PYEOF'
+          src = open('kernel/src/net.c').read()
+          def rep(a,b):
+              global src
+              if a not in src:
+                  raise SystemExit("pattern not found: " + a[:40])
+              src = src.replace(a,b,1)
+
+          rep("static volatile int ping_rtt = 0;\n",
+              "static volatile int ping_rtt = 0;\nstatic volatile int ping_reply_type = 0;\nstatic volatile uint32_t ping_reply_ip = 0;\nstatic uint8_t ip_ttl_next = 64;\n")
+
+          rep("    ip->ttl = 64;\n", "    ip->ttl = ip_ttl_next;\n")
+
+          rep("""            (void)src_ip;
+                      ping_rtt = (int)(pit_ticks() - (uint64_t)ping_rtt);
+                      ping_got = 1;
+                  }
+                  return;
+              }
+          """, """            ping_rtt = (int)(pit_ticks() - (uint64_t)ping_rtt);
+                      ping_got = 1;
+                      ping_reply_type = 0;
+                      ping_reply_ip = (uint32_t)src_ip[0] | ((uint32_t)src_ip[1]<<8) | ((uint32_t)src_ip[2]<<16) | ((uint32_t)src_ip[3]<<24);
+                  }
+                  return;
+              }
+              if (ic->type == 11) {
+                  /* time exceeded: record source ip */
+                  if (ping_waiting) {
+                      ping_reply_type = 11;
+                      ping_reply_ip = (uint32_t)src_ip[0] | ((uint32_t)src_ip[1]<<8) | ((uint32_t)src_ip[2]<<16) | ((uint32_t)src_ip[3]<<24);
+                      ping_rtt = (int)(pit_ticks() - (uint64_t)ping_rtt);
+                      ping_got = 1;
+                  }
+                  return;
+              }
+          """)
+
+          ttlfn = """
+          int net_ping_ttl(uint32_t ip_u32, uint8_t ttl, int *rtt_ticks, uint32_t *reply_ip, int *reply_type) {
+              if (!e1000_present()) return -1;
+              uint8_t ip[4];
+              ip[0] = (uint8_t)(ip_u32 & 0xFF);
+              ip[1] = (uint8_t)((ip_u32 >> 8) & 0xFF);
+              ip[2] = (uint8_t)((ip_u32 >> 16) & 0xFF);
+              ip[3] = (uint8_t)((ip_u32 >> 24) & 0xFF);
+
+              uint8_t packet[64];
+              struct icmp_hdr *ic = (struct icmp_hdr *)packet;
+              ic->type = 8;
+              ic->code = 0;
+              ic->checksum = 0;
+              ic->ident = htons(ping_ident);
+              ping_seq++;
+              ic->seq = htons(ping_seq);
+              for (int i = (int)sizeof(struct icmp_hdr); i < 56; i++) packet[i] = (uint8_t)i;
+              ic->checksum = htons(checksum16(packet, 56));
+
+              ping_waiting = 1;
+              ping_got = 0;
+              ping_rtt = (int)pit_ticks();
+              ping_reply_type = -1;
+              ping_reply_ip = 0;
+              ip_ttl_next = (ttl == 0) ? 64 : ttl;
+
+              telemetry_emit(EVT_NET_PING, 2, 0, (int64_t)ip_u32, (int64_t)ping_seq, 0, "ping");
+              int sr = ip_send(ip, 1, packet, 56);
+              ip_ttl_next = 64;
+              if (sr < 0) {
+                  ping_waiting = 0;
+                  return -2;
+              }
+
+              for (int spin = 0; spin < 400000; spin++) {
+                  net_poll();
+                  if (ping_got) {
+                      ping_waiting = 0;
+                      if (rtt_ticks) *rtt_ticks = ping_rtt;
+                      if (reply_ip) *reply_ip = ping_reply_ip;
+                      if (reply_type) *reply_type = ping_reply_type;
+                      return 0;
+                  }
+                  __asm__ volatile ("pause");
+              }
+              ping_waiting = 0;
+              if (reply_type) *reply_type = -1;
+              return -3;
+          }
+
+          """
+
+          anchor = "    ping_waiting = 0;\n    return -3;\n}\n\n"
+          if anchor not in src:
+              raise SystemExit("anchor not found")
+          src = src.replace(anchor, anchor + ttlfn, 1)
+          open('kernel/src/net.c','w').write(src)
+          print("net.c patched", len(src))
+          PYEOF
+          python3 /tmp/patch_net.py
+          rm -f kernel/src/net_part0.inc kernel/src/net_part1.inc kernel/src/net_part2.inc kernel/src/net_part3.inc
+          git rm -q --ignore-unmatch tmp/b64test.txt tmp/pathtest.txt tmp_test.txt tmp_test2.txt tmp_test3.txt
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          git add kernel/src/net.c
+          git commit -m "Fix net.c build: restore full networking source with TTL ping support"
+          git push origin main
