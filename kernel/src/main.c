@@ -50,6 +50,8 @@ static volatile struct limine_memmap_request memmap_request = {
 #include "pci.h"
 #include "e1000.h"
 #include "net.h"
+#include "net_tools.h"
+#include "sombra.h"
 #include "telemetry.h"
 #include "mouse.h"
 #include "desktop.h"
@@ -130,7 +132,11 @@ static void cmd_help(void) {
     outs("  log level <n> - set telemetry detail level 0..3\n");
     outs("  log save <path> - dump telemetry to ramfs file\n");
     outs("  theme [light|dark] - switch desktop theme\n");
-    outs("  sniff <on|off|dump|clear> - packet capture\n");
+    outs("  sniff <on|off|dump|clear|save|filter> - packet capture\n");
+    outs("  sniff save <path> - save capture to file\n");
+    outs("  http get <ip> <port> <path> - HTTP GET\n");
+    outs("  arp table - show ARP cache\n");
+    outs("  sombra status - Sombra summary\n");
     outs("  scan arp [baseip] - ARP host scan\n");
     outs("  scan ports <ip> [start-end] - TCP SYN scan\n");
     outs("  tcp <ip> <port> <text> - TCP connect and send\n");
@@ -144,7 +150,7 @@ static void cmd_help(void) {
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.16.0\n");
+    outs("CruxOS v0.17.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
     outs("Phase 11: raw network, sniff, scan, crypto, shadow toolkit.\n");
 }
@@ -447,6 +453,49 @@ static void cmd_arp(void) {
     }
 }
 
+static void cmd_http(const char *arg) {
+    while (arg && (*arg==' '||*arg=='\t')) arg++;
+    if (!arg || !*arg) { print_err("usage: http get <ip> <port> <path>\n"); return; }
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    /* parse: get <ip> <port> <path> */
+    if (strncmp(arg, "get", 3) == 0) {
+        const char *p = arg + 3; while (*p==' '||*p=='\t') p++;
+        char ipbuf[64]; int i=0;
+        while (*p && *p!=' ' && *p!='\t' && i<63) ipbuf[i++]=*p++; ipbuf[i]='\0';
+        while (*p==' '||*p=='\t') p++;
+        uint16_t port=0; while (*p>='0' && *p<='9') { port=(uint16_t)(port*10+(*p-'0')); p++; }
+        while (*p==' '||*p=='\t') p++;
+        const char *path = (*p) ? p : "/";
+        if (!*ipbuf || port==0) { print_err("usage: http get <ip> <port> <path>\n"); return; }
+        uint32_t ip = net_parse_ip(ipbuf);
+        char resp[256];
+        int rtt=0;
+        int r = http_get(ip, port, path, resp, sizeof(resp), &rtt);
+        if (r == 0) {
+            outs("http: "); outs(resp); outs(" (rtt="); 
+            /* print rtt */
+            char tmp[16]; int ti=0; uint64_t v=(uint64_t)rtt; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); outs(" ticks)\n");
+        } else if (r == -2) {
+            outs("http: timeout (no response)\n");
+        } else {
+            outs("http: connect failed\n");
+        }
+    } else {
+        print_err("usage: http get <ip> <port> <path>\n");
+    }
+}
+
+static void cmd_arp_table(void) {
+    if (!net_present()) { outs("net: no NIC found\n"); return; }
+    void cb(const char *t){ outs(t); outs("\n"); }
+    arp_table_print(cb);
+}
+
+static void cmd_sombra_status(void) {
+    void cb(const char *t){ outs(t); outs("\n"); }
+    sombra_status_print(cb);
+}
+
 static void cmd_ping(const char *arg) {
     if (!arg || !*arg) { print_err("usage: ping <ip>\n"); return; }
     if (!net_present()) { outs("net: no NIC found\n"); return; }
@@ -580,6 +629,12 @@ static void cmd_sniff(const char *arg) {
     if (strcmp(arg, "on") == 0) { sniff_on(); outs("sniff: on\n"); }
     else if (strcmp(arg, "off") == 0) { sniff_off(); outs("sniff: off\n"); }
     else if (strcmp(arg, "clear") == 0) { sniff_clear(); outs("sniff: cleared\n"); }
+    else if (strncmp(arg, "save", 4) == 0) {
+        const char *p = arg + 4; while (*p==' '||*p=='\t') p++;
+        if (!*p) { print_err("usage: sniff save <path>\n"); return; }
+        if (sniff_save(p) == 0) { outs("sniff save: "); outs(p); outs(" ok\n"); }
+        else print_err("sniff save: failed\n");
+    }
     else if (strcmp(arg, "dump") == 0) {
         if (sniff_count() == 0) { outs("sniff: no packets\n"); return; }
         void snout(const char *t){ outs(t); outs("\n"); }
@@ -842,6 +897,9 @@ static void process_line(void) {
     else if (strcmp(line, "tree") == 0) cmd_tree();
     else if (strcmp(line, "net") == 0) cmd_net();
     else if (strcmp(line, "arp") == 0) cmd_arp();
+    else if (strcmp(line, "arp table") == 0) cmd_arp_table();
+    else if (strncmp(line, "http", 4) == 0) { const char *a = line + 4; while (*a == ' ') a++; cmd_http(a); }
+    else if (strcmp(line, "sombra status") == 0 || strcmp(line, "shadow status") == 0) cmd_sombra_status();
     else if (strncmp(line, "ping ", 5) == 0) cmd_ping(line + 5);
     else if (strncmp(line, "udp ", 4) == 0) cmd_udp(line + 4);
     else if (strcmp(line, "events") == 0) cmd_events();
@@ -889,7 +947,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.16.0\n");
+    serial_puts("CruxOS v0.17.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
