@@ -73,7 +73,9 @@ linux_enter:
     iretq
 .size linux_enter, . - linux_enter
 
+.section .bss
 .globl user_rsp_saved
 user_rsp_saved: .quad 0
+.previous
 
 .section .note.GNU-stack,"",@progbits
