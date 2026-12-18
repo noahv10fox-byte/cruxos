@@ -77,6 +77,7 @@ int scan_ports(uint32_t ip, uint16_t start, uint16_t end, scan_result_t *results
 
 /* tcp connect client */
 int tcp_connect(uint32_t ip, uint16_t port, const void *data, size_t len, int *rtt_ticks);
+int tcp_last_got_response(void);
 
 /* arp poison (shadow mode) */
 int arp_poison(uint32_t target_ip, uint32_t spoofed_ip, int count);
