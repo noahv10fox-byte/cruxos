@@ -30,6 +30,11 @@ static int ctx_x = 0, ctx_y = 0;
 static uint64_t last_click_tick = 0;
 static int last_click_x = 0, last_click_y = 0;
 static int drag_mode = 0; /* 0 none, 1 move, 2 resize */
+static int resize_mode = 0; /* 0 none, 1 right, 2 bottom, 3 corner */
+static int alttab_open = 0;
+static int alttab_sel = 0;
+static int sw_overlay_frames = 0;
+static int sw_overlay_sel = 0;
 
 typedef struct {
     int x, y, w, h;
@@ -54,6 +59,10 @@ static int nwin = 0;
 static char term_grid[TROWS][TCOLS];
 static int term_row = 0, term_col = 0;
 static uint64_t last_render = 0;
+/* toast */
+static char toast_msg[64];
+static uint64_t toast_start = 0;
+static int toast_dur = 0; /* ticks */
 
 /* Files app state */
 static struct vfs_node *files_dir = 0;
@@ -191,6 +200,19 @@ static void draw_wallpaper(void) {
     for (int y=H-DOCK_H-40; y<H; y++) {
         for (int x=0; x<W; x++) vga_put_px(x,y, desktop_theme ? 0x6a8f5a : 0x162417);
     }
+    /* desktop icons */
+    int ix = 24, iy = MENUBAR_H + 24;
+    /* Files icon */
+    int selFiles = (mouse_x >= ix && mouse_x < ix+64 && mouse_y >= iy && mouse_y < iy+80);
+    if (selFiles) fill_round_rect_blend_i(ix-4, iy-4, 72, 84, 8, 0xffffff, 30);
+    draw_icon(4, ix+8, iy+4, 48);
+    vga_draw_text(ix+8, iy+58, "Files", 0xffffff, 1);
+    /* Terminal icon */
+    int iy2 = iy + 96;
+    int selTerm = (mouse_x >= ix && mouse_x < ix+64 && mouse_y >= iy2 && mouse_y < iy2+80);
+    if (selTerm) fill_round_rect_blend_i(ix-4, iy2-4, 72, 84, 8, 0xffffff, 30);
+    draw_icon(0, ix+8, iy2+4, 48);
+    vga_draw_text(ix+2, iy2+58, "Terminal", 0xffffff, 1);
 }
 
 static void draw_menubar(void) {
@@ -361,7 +383,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.19.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.20.0", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
@@ -533,7 +555,7 @@ static void draw_cursor(void) {
 
 static void draw_menu(void){
     if (!menu_open) return;
-    int mx=8, my=MENUBAR_H+2, mw=180, mh=168;
+    int mx=8, my=MENUBAR_H+2, mw=180, mh=192;
     draw_shadow(mx,my,mw,mh,8);
     fill_round_rect_i(mx,my,mw,mh,8, desktop_theme?0xffffff:0x1f2937);
     vga_draw_text(mx+12, my+10, "About CruxOS", C_TEXT(), 1);
@@ -541,7 +563,8 @@ static void draw_menu(void){
     vga_draw_text(mx+12, my+58, "Open Files", C_TEXT(), 1);
     vga_draw_text(mx+12, my+82, "Open Sombra", C_TEXT(), 1);
     vga_draw_text(mx+12, my+106, "Toggle Theme", C_TEXT(), 1);
-    vga_draw_text(mx+12, my+130, "Close Menu", C_MUTED(), 1);
+    vga_draw_text(mx+12, my+130, "Shut Down", C_TEXT(), 1);
+    vga_draw_text(mx+12, my+154, "Close Menu", C_MUTED(), 1);
 }
 
 static void draw_context(void){
@@ -619,6 +642,37 @@ void desktop_render(void) {
     draw_dock();
     draw_menu();
     draw_context();
+    if (sw_overlay_frames > 0) {
+        /* switcher overlay */
+        int n = 0; int idxs[MAXW];
+        for (int i = 0; i < nwin; i++) if (wins[i].visible && !wins[i].minimized) idxs[n++] = i;
+        int bw = 320, bh = 40 + n * 34;
+        int bx = (W - bw) / 2, by = (H - bh) / 2;
+        fill_round_rect_blend_i(bx - 4, by - 4, bw + 8, bh + 8, 16, 0x000000, 120);
+        fill_round_rect_i(bx, by, bw, bh, 14, desktop_theme ? 0xf5f5f7 : 0x1f2937);
+        vga_draw_text(bx + 16, by + 10, "Switch window (F1/Alt+Tab)", C_MUTED(), 1);
+        for (int i = 0; i < n; i++) {
+            int iy = by + 34 + i * 34;
+            int sel = (idxs[i] == sw_overlay_sel);
+            if (sel) fill_round_rect_i(bx + 8, iy - 4, bw - 16, 28, 8, C_TITLEACT());
+            vga_draw_text(bx + 16, iy + 2, wins[idxs[i]].title, sel ? C_TEXT() : C_MUTED(), 1);
+        }
+        sw_overlay_frames--;
+    }
+    /* toast */
+    if (toast_dur > 0) {
+        uint64_t now = pit_ticks();
+        int elapsed = (int)(now - toast_start);
+        if (elapsed >= toast_dur) { toast_dur = 0; }
+        else {
+            int a = 255 - (elapsed * 255 / toast_dur);
+            if (a < 0) a = 0;
+            int tw = 220, th = 36;
+            int tx = W - tw - 20, ty = H - th - 90;
+            fill_round_rect_blend_i(tx, ty, tw, th, 10, desktop_theme ? 0x1f2937 : 0xf5f5f7, (uint8_t)(a * 200 / 255));
+            vga_draw_text(tx + 12, ty + 10, toast_msg, desktop_theme ? 0xf5f5f7 : 0x1f2937, 1);
+        }
+    }
     draw_cursor();
     vga_flush();
 }
@@ -638,8 +692,11 @@ void desktop_handle_mouse(void) {
             else { wins[i].dragging = 0; }
         }
         if (wins[i].resizing) {
-            if (left) { int nw = mx - wins[i].x; int nh = my - wins[i].y; if (nw < 140) nw = 140; if (nh < 100) nh = 100; wins[i].w = nw; wins[i].h = nh; return; }
-            else { wins[i].resizing = 0; }
+            if (left) {
+                if (wins[i].resizing & 1) { int nw = mx - wins[i].x; if (nw < 140) nw = 140; wins[i].w = nw; }
+                if (wins[i].resizing & 2) { int nh = my - wins[i].y; if (nh < 100) nh = 100; wins[i].h = nh; }
+                return;
+            } else { wins[i].resizing = 0; }
         }
     }
 
@@ -650,13 +707,14 @@ void desktop_handle_mouse(void) {
         if (menu_open) {
             /* check menu items */
             int mmx=8, mmy=MENUBAR_H+2;
-            if (mx>=mmx && mx<mmx+180 && my>=mmy && my<mmy+168) {
+            if (mx>=mmx && mx<mmx+180 && my>=mmy && my<mmy+192) {
                 int idx = (my - (mmy+4)) / 24;
-                if (idx==0) { /* about */ for(int j=0;j<nwin;j++){ if(wins[j].app==1){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
-                if (idx==1) { /* terminal */ for(int j=0;j<nwin;j++){ if(wins[j].app==0){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
-                if (idx==2) { /* files */ for(int j=0;j<nwin;j++){ if(wins[j].app==5){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
-                if (idx==3) { /* sombra */ for(int j=0;j<nwin;j++){ if(wins[j].app==4){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;focused_win=j; for(int k=0;k<nwin;k++) wins[k].focused=(k==j);} } }
-                if (idx==4) { desktop_set_theme(!desktop_theme); }
+                if (idx==0) { /* about */ for(int j=0;j<nwin;j++){ if(wins[j].app==1){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;desktop_focus(j); desktop_toast("About");} } }
+                if (idx==1) { /* terminal */ for(int j=0;j<nwin;j++){ if(wins[j].app==0){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;desktop_focus(j); desktop_toast("Terminal");} } }
+                if (idx==2) { /* files */ for(int j=0;j<nwin;j++){ if(wins[j].app==5){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;desktop_focus(j); desktop_toast("Files");} } }
+                if (idx==3) { /* sombra */ for(int j=0;j<nwin;j++){ if(wins[j].app==4){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;desktop_focus(j); desktop_toast("Sombra");} } }
+                if (idx==4) { desktop_set_theme(!desktop_get_theme()); desktop_toast(desktop_get_theme()?"Theme: light":"Theme: dark"); }
+                if (idx==5) { desktop_shutdown(); }
                 menu_open = 0;
                 prev_left = left; return;
             }
@@ -759,9 +817,23 @@ void desktop_handle_mouse(void) {
                     prev_left = left; return;
                 }
                 wn->dragging = 1; wn->dox = mx - wn->x; wn->doy = my - wn->y;
-            } else if (mx >= wn->x + wn->w - 14 && my >= wn->y + wn->h - 14) {
-                wn->resizing = 1;
+            } else {
+                int onR = (mx >= wn->x + wn->w - 8) && (mx < wn->x + wn->w + 4) && (my >= wn->y + 4) && (my < wn->y + wn->h - 4);
+                int onB = (my >= wn->y + wn->h - 8) && (my < wn->y + wn->h + 4) && (mx >= wn->x + 4) && (mx < wn->x + wn->w - 4);
+                int onC = (mx >= wn->x + wn->w - 10) && (my >= wn->y + wn->h - 10);
+                if (onC) { wn->resizing = 3; }
+                else if (onR || onB) { wn->resizing = (onR?1:0)|(onB?2:0); }
             }
+            prev_left = left; return;
+        }
+        /* desktop icons */
+        int ix = 24, iy = MENUBAR_H + 24;
+        if (mx >= ix && mx < ix+64 && my >= iy && my < iy+80) {
+            for (int j=0;j<nwin;j++){ if(wins[j].app==5){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;desktop_focus(j); desktop_toast("Files");} }
+            prev_left = left; return;
+        }
+        if (mx >= ix && mx < ix+64 && my >= iy+96 && my < iy+96+80) {
+            for (int j=0;j<nwin;j++){ if(wins[j].app==0){wins[j].visible=1;wins[j].minimized=0;wins[j].restore_anim=10;desktop_focus(j); desktop_toast("Terminal");} }
             prev_left = left; return;
         }
         /* desktop background click: context menu */
@@ -776,7 +848,19 @@ void desktop_handle_mouse(void) {
 
 void desktop_handle_key(int c) {
     if (!desktop_on) return;
-    if (c == 27) { menu_open = 0; ctx_open = 0; return; }
+    if (c == 27) { menu_open = 0; ctx_open = 0; alttab_open = 0; sw_overlay_frames = 0; return; }
+    if (c == KEY_F1 || c == KEY_ALT_TAB) {
+        /* collect visible windows */
+        int idxs[MAXW]; int n = 0;
+        for (int i = 0; i < nwin; i++) if (wins[i].visible && !wins[i].minimized) idxs[n++] = i;
+        if (n <= 1) return;
+        alttab_sel = (alttab_sel + 1) % n;
+        sw_overlay_sel = idxs[alttab_sel];
+        sw_overlay_frames = 40;
+        desktop_focus(sw_overlay_sel);
+        desktop_toast(wins[focused_win].title);
+        return;
+    }
     if (focused_win>=0 && focused_win<nwin && wins[focused_win].app==0) {
         if (c == '\r' || c == '\n') term_putc('\n');
         else if (c == '\b') term_putc('\b');
@@ -789,6 +873,24 @@ void desktop_handle_key(int c) {
 }
 
 void desktop_term_putc(char c) { term_putc(c); }
+void desktop_focus(int idx) {
+    if (idx < 0 || idx >= nwin) return;
+    if (idx == nwin-1) { focused_win = idx; for (int j=0;j<nwin;j++) wins[j].focused=(j==idx); return; }
+    Window tmp = wins[idx];
+    for (int k=idx;k<nwin-1;k++) wins[k]=wins[k+1];
+    wins[nwin-1]=tmp;
+    focused_win = nwin-1;
+    for (int j=0;j<nwin;j++) wins[j].focused=(j==focused_win);
+}
+
+void desktop_toast(const char *msg) {
+    if (!msg) return;
+    int i=0; while (msg[i] && i<63) { toast_msg[i]=msg[i]; i++; } toast_msg[i]=0;
+    toast_start = pit_ticks();
+    toast_dur = 180; /* ~1.8s */
+}
+
+void desktop_shutdown(void) { __asm__ volatile ("outw %0, %1" : : "a"((uint16_t)0x2000), "Nd"((uint16_t)0x604)); for (;;) __asm__ volatile ("hlt"); }
 void desktop_set_theme(int t) { desktop_theme = t ? 1 : 0; if (desktop_on) desktop_render(); }
 int desktop_get_theme(void) { return desktop_theme; }
 void desktop_draw(void) { desktop_render(); }
