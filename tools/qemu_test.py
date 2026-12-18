@@ -129,10 +129,10 @@ type_line("sniff dump")
 time.sleep(2)
 type_line("sniff off")
 time.sleep(1)
-type_line("scan arp 10.0.2.0")
-time.sleep(10)
-type_line("scan ports 10.0.2.2 1-16")
-time.sleep(25)
+type_line("scan arp")
+time.sleep(8)
+type_line("scan ports 10.0.2.2 1-32")
+time.sleep(15)
 type_line("sha256 abc")
 time.sleep(1)
 type_line("crc32 abc")
@@ -179,7 +179,7 @@ type_line("halt")
 
 out = b""
 start = time.time()
-while time.time() - start < 120:
+while time.time() - start < 90:
     if qemu.poll() is not None:
         try:
             rest = qemu.stdout.read()
@@ -251,6 +251,7 @@ checks = [
     ("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 vector"),
     ("crc32:", "crc32 cmd"),
     ("crypt: ok", "crypt ok"),
+    ("hello", "crypt round trip"),
     ("type=CMD", "saved log content"),
 ]
 
@@ -274,6 +275,7 @@ def read_ppm(path):
             idx += 1
     # magic
     if not data.startswith(b"P6"):
+        # maybe P3? no
         pass
     idx = 2
     skip_ws()
