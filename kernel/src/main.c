@@ -671,6 +671,12 @@ void kmain(void) {
     pic_init();
     for (int i = 1; i < 16; i++) pic_set_mask(i);
     idt_init();
+    /* disable HPET legacy replacement so PIT IRQ0 is delivered */
+    {
+        uint64_t ho = hhdm_offset ? hhdm_offset : 0;
+        volatile uint64_t *hpcfg = (volatile uint64_t *)(0xFED00000ULL + ho + 0x10);
+        *hpcfg = 0;
+    }
     pit_init(100);
     syscall_init();
     net_init();
@@ -683,12 +689,6 @@ void kmain(void) {
     /* enable timer/interrupts early so splash can animate by ticks */
     pic_clear_mask(0);
     __asm__ volatile ("sti");
-    {
-        uint64_t f; __asm__ volatile ("pushfq; popq %0" : "=r"(f));
-        serial_puts("main: after sti IF="); serial_putc((f & 0x200)?'1':'0'); serial_puts(" e1000_irq=");
-        { int v=e1000_irq_line(); char b[12]; int i=0; if(v<0)b[i++]='-'; int a=v<0?-v:v; if(a==0)b[i++]='0'; while(a>0){b[i++]='0'+a%10;a/=10;} b[i]='\0'; for(int x=0,y=i-1;x<y;x++,y--){char t=b[x];b[x]=b[y];b[y]=t;} serial_puts(b); }
-        serial_puts("\n");
-    }
 
     desktop_boot_splash(1, 6);
     { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
