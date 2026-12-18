@@ -1,6 +1,6 @@
 # CruxOS design (Phase 9)
 
-Current release: v0.17.0.
+Current release: v0.18.0.
 
 ## Overview
 
