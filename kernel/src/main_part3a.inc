@@ -81,4 +81,5 @@ static void cmd_scan(const char *arg) {
     } else {
         print_err("usage: scan arp | scan ports | scan udp\n");
     }
+    desktop_toast("scan done");
 }
