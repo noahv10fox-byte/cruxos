@@ -16,6 +16,8 @@ extern volatile int user_mode_active;
 extern volatile int user_exit_code;
 extern uint64_t kernel_rsp_saved;
 
+uint64_t linux_kstack_top = 0;
+
 #define L_SYS_READ     0
 #define L_SYS_WRITE    1
 #define L_SYS_OPEN     2
