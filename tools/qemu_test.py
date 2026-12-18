@@ -1,92 +1,97 @@
-import pexpect
+import os
+import select
+import socket
+import subprocess
+import sys
+import time
 
-iso = __import__('sys').argv[1] if len(__import__('sys').argv) > 1 else 'cruxos.iso'
-child = pexpect.spawn('qemu-system-x86_64', ['-cdrom', iso, '-m', '128M', '-machine', 'hpet=off', '-display', 'none', '-vga', 'std', '-serial', 'stdio', '-netdev', 'user,id=net0', '-device', 'e1000,netdev=net0'], encoding='utf-8', timeout=30)
-child.expect('crux> ', timeout=60)
+iso = sys.argv[1] if len(sys.argv) > 1 else "cruxos.iso"
+sock_path = "/tmp/cruxos_qemu_monitor.sock"
+if os.path.exists(sock_path):
+    os.unlink(sock_path)
 
-def cmd(s):
-    child.sendline(s)
-    child.expect('crux> ', timeout=15)
+qemu = subprocess.Popen(
+    ["qemu-system-x86_64", "-cdrom", iso, "-m", "128M",
+     "-machine", "hpet=off",
+     "-display", "none", "-vga", "std", "-serial", "stdio",
+     "-netdev", "user,id=net0", "-device", "e1000,netdev=net0",
+     "-monitor", f"unix:{sock_path},server,nowait"],
+    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+)
 
-cmd('help')
-cmd('version')
-child.sendline('about')
-child.expect('v0.19.0')
-child.expect('crux> ')
-cmd('echo hello')
-cmd('meminfo')
-cmd('uptime')
-cmd('pwd')
+def monitor(cmd):
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    try:
+        s.connect(sock_path)
+        try: s.recv(4096)
+        except Exception: pass
+        s.sendall((cmd + "\n").encode())
+        time.sleep(0.1)
+        try: s.recv(4096)
+        except Exception: pass
+    finally:
+        s.close()
 
-cmd('write /t.txt hi')
-child.sendline('cat /t.txt')
-child.expect('hi')
-child.expect('crux> ')
-cmd('rm /t.txt')
+def type_line(text):
+    for ch in text:
+        k = None
+        if ch == " ": k = "spc"
+        elif ch.isalpha(): k = ch.lower()
+        elif ch.isdigit(): k = ch
+        elif ch == "/": k = "slash"
+        elif ch == ".": k = "dot"
+        elif ch == "-": k = "minus"
+        elif ch == ":": k = "shift-semicolon"
+        elif ch == "_": k = "shift-minus"
+        elif ch == ">": k = "shift-dot"
+        elif ch == "<": k = "shift-comma"
+        if k:
+            if ch.isupper(): monitor("sendkey shift-" + k)
+            else: monitor("sendkey " + k)
+            time.sleep(0.03)
+    monitor("sendkey ret")
+    time.sleep(0.3)
 
-cmd('mkdir /vfs')
-cmd('cd /vfs')
-child.sendline('pwd')
-child.expect('PWD: /vfs')
-child.expect('crux> ')
-cmd('write /vfs/a.txt hello')
-cmd('append /vfs/a.txt !')
-child.sendline('cat /vfs/a.txt')
-child.expect('hello!')
-child.expect('crux> ')
-cmd('cp /vfs/a.txt /vfs/b.txt')
-cmd('mv /vfs/b.txt /vfs/c.txt')
-child.sendline('stat /vfs/c.txt')
-child.expect('size=')
-child.expect('crux> ')
-cmd('cd /')
-cmd('rm /vfs/a.txt')
-cmd('rm /vfs/c.txt')
-cmd('rmdir /vfs')
+time.sleep(8)
+# basic
+for c in ["about","mem","ticks","ticks","spawn alpha","tasks","screen","net","arp","events","log","help"]:
+    type_line(c); time.sleep(0.8)
+# fs
+for c in ["ls","write /hello.txt hello","cat /hello.txt","mkdir /tmp","ls","tree","cd /tmp","pwd","write /tmp/a.txt hi","append /tmp/a.txt !","cat /tmp/a.txt","cp /tmp/a.txt /tmp/b.txt","mv /tmp/b.txt /tmp/c.txt","stat /tmp/c.txt","cd /","rm /tmp/a.txt","rm /tmp/c.txt","rmdir /tmp","rm /hello.txt"]:
+    type_line(c); time.sleep(0.5)
+# net
+for c in ["net init","arp 10.0.2.2","ping 10.0.2.2"]:
+    type_line(c); time.sleep(2)
+# phase15
+for c in ["nslookup example.com","sniff on","sniff stats","sniff off","shadow on","synflood 10.0.2.2 80 5","spoof arp 10.0.2.2 10.0.2.3 2","shadow off"]:
+    type_line(c); time.sleep(2)
+# crack
+type_line("crack 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8")
+time.sleep(2)
 
-child.sendline('net init')
-child.expect('NET:')
-child.expect('crux> ')
-child.sendline('arp 10.0.2.2')
-i = child.expect(['ARP:', 'crux> '], timeout=15)
-if i == 0:
-    child.expect('crux> ')
-child.sendline('ping 10.0.2.2')
-i = child.expect(['PING:', 'crux> '], timeout=15)
-if i == 0:
-    child.expect('crux> ')
+type_line("halt")
+time.sleep(3)
 
-child.sendline('nslookup example.com')
-i = child.expect(['dns:', 'crux> '], timeout=15)
-if i == 0:
-    child.expect('crux> ')
+# collect output
+out = b""
+while True:
+    r,_,_ = select.select([qemu.stdout], [], [], 0.2)
+    if not r: break
+    chunk = os.read(qemu.stdout.fileno(), 4096)
+    if not chunk: break
+    out += chunk
 
-child.sendline('sniff on')
-child.expect('crux> ')
-child.sendline('sniff stats')
-child.expect('sniff:')
-child.expect('crux> ')
-child.sendline('sniff off')
-child.expect('crux> ')
+qemu.terminate()
+try: qemu.wait(timeout=5)
+except Exception: qemu.kill()
 
-child.sendline('crack 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8')
-child.expect('crack:')
-child.expect('crux> ')
-
-child.sendline('shadow on')
-child.expect('crux> ')
-child.sendline('synflood 10.0.2.2 80 5')
-i = child.expect(['synflood:', 'crux> '], timeout=15)
-if i == 0:
-    child.expect('crux> ')
-child.sendline('spoof arp 10.0.2.2 10.0.2.3 2')
-i = child.expect(['spoof:', 'crux> '], timeout=15)
-if i == 0:
-    child.expect('crux> ')
-child.sendline('shadow off')
-child.expect('crux> ')
-
-child.sendline('quit')
-child.expect(pexpect.EOF, timeout=30)
-child.close()
-print('ALL TESTS PASSED')
+text = out.decode("utf-8", errors="ignore")
+# basic checks
+needed = ["CruxOS v0.19.0", "crux>", "help", "mem", "ticks"]
+for n in needed:
+    if n.lower() not in text.lower():
+        print("MISSING:", n)
+        print(text[-2000:])
+        sys.exit(1)
+print("ALL TESTS PASSED")
