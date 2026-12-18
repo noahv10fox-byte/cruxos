@@ -3,7 +3,7 @@
 CruxOS is a small, self-made operating system project written in C and x86_64 assembly.
 It is freestanding (no Linux, no libc) and boots on QEMU with the Limine bootloader.
 
-Current release: v0.14.0.
+Current release: v0.15.0.
 
 ## What this is (and is not)
 
@@ -22,26 +22,27 @@ Current release: v0.14.0.
 - Phase 7: Kernel telemetry and event bus.
 - Phase 8: Visual desktop.
 - Phase 9: Light/Dark themes, real PIT, animations and visual polish.
-- Phase 10: Visual overhaul (8x16 font, real framebuffer, icons, window controls, animations) (this release).
+- Phase 10: Visual overhaul (8x16 font, real framebuffer, icons, window controls, animations) (v0.14.0).
+- Phase 11: Raw network, sniffer, scan, crypto, shadow toolkit (v0.15.0). Raw Ethernet frames, packet sniffer with hex dump, ARP/TCP SYN scans, ARP poison and SYN flood (shadow mode), TCP connect client, SHA-256/CRC32/RC4 crypto primitives, file encryption in ramfs, Shadow mode toggle.
 
 ## Build and run
 
-You need: `make`, `clang` (or `gcc`), `ld.lld` (or `ld`), `xorriso`, `curl`, `git`, and `qemu-system-x86_64`.
+You need: make, clang (or gcc), ld.lld (or ld), xorriso, curl, git, and qemu-system-x86_64.
 
 ```sh
-make            # build cruxos.iso
-make run        # run in QEMU
-make clean      # remove build outputs
+make          # build cruxos.iso
+make run      # run in QEMU
+make clean    # remove build outputs
 ```
 
 The Makefile downloads the Limine binary release (v8.x) automatically on first build.
 
 ## Shell commands
 
-- `help`  - list commands
-- `about` - show version and phase
-- `mem`   - PMM/heap usage
-- `ticks` - PIT tick count
-- `theme [light|dark]` - switch desktop theme
+- help  - list commands
+- about - show version and phase
+- mem    - PMM/heap usage
+- ticks  - PIT tick count
+- theme [light|dark] - switch desktop theme
 
-See `tools/qemu_test.py` for the CI smoke test.
+See tools/qemu_test.py for the CI smoke test.
