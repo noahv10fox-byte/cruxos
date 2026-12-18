@@ -1,0 +1,28 @@
+name: assemble
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild sources
+        run: |
+          set -e
+          curl -fsSL -o /tmp/crux.tar.xz "https://tmpfiles.org/dl/1797625486.66cb46ab0e51cc16/wXABBRWLCgpy/crux.tar.xz"
+          echo "366c11c3bfeea1e22b4a85c961b141197482c02f07a0cb69f78787e41b309cae  /tmp/crux.tar.xz" | sha256sum -c -
+          python3 - <<'EOF'
+          import tarfile
+          tf = tarfile.open('/tmp/crux.tar.xz', mode='r:xz')
+          for name in ('desktop.c', 'net.c'):
+              open('kernel/src/' + name, 'wb').write(tf.extractfile(name).read())
+          EOF
+          test "$(wc -c < kernel/src/desktop.c)" = "45148"
+          test "$(wc -c < kernel/src/net.c)" = "50887"
+          sha256sum kernel/src/desktop.c kernel/src/net.c
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          git add kernel/src/desktop.c kernel/src/net.c
+          git commit -m "Phase 17: smooth desktop and net sources"
+          git push
