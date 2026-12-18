@@ -21,14 +21,19 @@ void sha256(const uint8_t *data, size_t len, uint8_t out[32]){
         0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
     };
     uint32_t h[8]={0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    /* pre-processing */
     size_t bit_len = len * 8;
     size_t new_len = len + 1;
     while (new_len % 64 != 56) new_len++;
     uint8_t *buf = 0;
+    /* use static buffer for small messages; for larger, process chunks */
+    /* We'll process in streaming blocks to avoid big alloc */
     uint8_t block[64];
     size_t off = 0;
+    /* process full blocks directly from data */
     while (off + 64 <= len) {
         memcpy_c(block, data + off, 64);
+        /* process block */
         uint32_t w[64];
         for(int i=0;i<16;i++) w[i]=((uint32_t)block[i*4]<<24)|((uint32_t)block[i*4+1]<<16)|((uint32_t)block[i*4+2]<<8)|block[i*4+3];
         for(int i=16;i<64;i++){ uint32_t s0=rotr(w[i-15],7)^rotr(w[i-15],18)^(w[i-15]>>3); uint32_t s1=rotr(w[i-2],17)^rotr(w[i-2],19)^(w[i-2]>>10); w[i]=w[i-16]+s0+w[i-7]+s1; }
@@ -37,12 +42,14 @@ void sha256(const uint8_t *data, size_t len, uint8_t out[32]){
         h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;h[5]+=f;h[6]+=g;h[7]+=hh;
         off += 64;
     }
+    /* tail */
     size_t rem = len - off;
     uint8_t tail[128];
     memset_c(tail,0,sizeof(tail));
     if (rem>0) memcpy_c(tail, data+off, rem);
     tail[rem]=0x80;
     size_t tail_len = (rem + 1 + 8 <= 64) ? 64 : 128;
+    /* length in bits big-endian at end */
     tail[tail_len-8]=(uint8_t)((bit_len>>56)&0xFF);
     tail[tail_len-7]=(uint8_t)((bit_len>>48)&0xFF);
     tail[tail_len-6]=(uint8_t)((bit_len>>40)&0xFF);
