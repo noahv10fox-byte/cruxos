@@ -1,42 +1,30 @@
-name: Build
+name: CruxOS CI
 
 on:
   push:
-    branches: [main]
+    branches: [ main ]
   pull_request:
-  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
       - name: Install dependencies
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq build-essential curl xorriso qemu-system-x86 > /dev/null 2>&1
+          pacman -Sy --noconfirm git base-devel x86_64-elf-gcc x86_64-elf-binutils mtools xorriso qemu-system-x86 dosfstools python
 
-      - name: Build kernel and ISO
-        run: make
+      - name: Checkout source (including submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
-      - name: Boot and prompt test (headless)
+      - name: Build CruxOS ISO
         run: |
-          python3 tools/qemu_test.py cruxos.iso
+          make clean > /tmp/clean.log 2>&1
+          make -j"$(nproc)" > /tmp/make.log 2>&1
 
-      - name: Upload screen capture
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cruxos-screen
-          path: /tmp/cruxos-screen.ppm
-          if-no-files-found: ignore
-
-      - name: Upload ISO
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cruxos-iso
-          path: cruxos.iso
-          if-no-files-found: ignore
+      - name: Smoke test (boot + ping)
+        run: |
+          python tools/qemu_test.py

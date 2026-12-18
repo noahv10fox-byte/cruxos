@@ -4,7 +4,7 @@
 #include "main_part2a.inc"
 #include "main_part2b.inc"
 #include "main_part3a.inc"
-#include "main_part3b.inc"
+#include "main_part3b_fix.inc"
 #include "main_part4a.inc"
 #include "main_part4b.inc"
 #include "main_part5.inc"
