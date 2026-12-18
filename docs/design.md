@@ -1,5 +1,7 @@
 # CruxOS design (Phase 9)
 
+Current release: v0.13.0.
+
 ## Overview
 
 CruxOS is a small freestanding x86_64 kernel. It boots with Limine (BIOS/UEFI),
