@@ -1,6 +1,6 @@
 # CruxOS design (Phase 9)
 
-Current release: v0.15.0.
+Current release: v0.16.0.
 
 ## Overview
 
@@ -13,6 +13,7 @@ Phase 7 adds a kernel telemetry event bus: ordered events with sequence number,
 tick, type, pid and payload, a fixed-size ring buffer, configurable detail level,
 and shell commands to inspect and save the log.
 Phase 9 adds Light/Dark themes, a fixed PIT, real frame animations and visual polish.
+Phase 12 adds the Sombra desktop app and more complete black-hat tools with bounded scans.
 
 ## Boot
 
@@ -177,3 +178,29 @@ Shadow mode gate. All code is C, freestanding, x86_64.
 - Offensive tools require Shadow mode; disabled by default.
 - Sniffer captures received frames only.
 - Scan timeouts are short; slow hosts may be missed.
+
+
+## Phase 12 (v0.16.0)
+
+### Sombra desktop app
+- New dock icon and a "Sombra" window (app id 4).
+- Window shows shadow mode (ON/OFF), sniff enabled state, packet count, last ARP host count/list, and last port-scan result count.
+- Window uses the normal window controls: red close, yellow minimize, green maximize, drag and resize.
+- The dock indicator reflects shadow mode.
+
+### Visual polish
+- Rounded windows, soft shadow layers, cleaner borders.
+- Dock hover grow and menu/context menus on the desktop.
+- Desktop rendered on a PIT-tick timer (about every 3 ticks) to limit redraw work.
+- Light/Dark theme switch keeps the same layout.
+
+### Network tools (black hat)
+- `scan arp [baseip]`: bounded sweep of common hosts (polling, no `hlt`, time cap). Results stored for the Sombra window.
+- `scan ports <ip> [a-b]`: larger range accepted (capped to 256 ports) with a tick time cap; results stored for the UI.
+- `sniff filter <tcp|udp|icmp|ip|clear>`: filter capture by protocol or IP; `sniff dump` shows only matching packets and a clear empty message.
+- `tcp <ip> <port> <text>`: SYN connect, send payload (PSH+ACK), wait for response with timeout, report connected RTT and response/timeout.
+
+### Limits
+- TCP connect is best-effort (no full TCP stack, no reassembly).
+- ARP sweep is bounded (small host list / time cap) to keep QEMU/CI stable.
+- Scans and floods remain gated by shadow mode where required.
