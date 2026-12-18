@@ -9,6 +9,7 @@ static volatile unsigned char buf[BUF];
 static volatile int head = 0, tail = 0;
 static int extended = 0;
 static int left_shift = 0, right_shift = 0;
+static int left_alt = 0;
 
 static void push(int c) {
     int n = (head + 1) % BUF;
@@ -39,8 +40,12 @@ void keyboard_on_scancode(uint8_t sc) {
 
     if (sc == 0x2A) { left_shift = !release; return; }
     if (sc == 0x36) { right_shift = !release; return; }
+    if (sc == 0x38) { left_alt = !release; return; }
 
+    if (sc == 0x3B) { if (!release) push((unsigned char)KEY_F1); return; }
+    if (sc == 0x3C) { if (!release) push((unsigned char)KEY_F2); return; }
     if (!release) {
+        if (sc == 0x0F && left_alt) { push((unsigned char)KEY_ALT_TAB); return; }
         static const char unshifted[128] = {
             0,27,'1','2','3','4','5','6','7','8','9','0','-','=','\b','\t',
             'q','w','e','r','t','y','u','i','o','p','[',']','\r',0,
