@@ -2,6 +2,7 @@ ARCH := x86_64
 IMAGE := cruxos.iso
 KERNEL := build/kernel
 USER_ELF := build/user_hello
+LINUX_HELLO := build/linux_hello
 CC ?= gcc
 HOST_CC ?= cc
 
@@ -29,7 +30,7 @@ $(KERNEL): $(OBJS) kernel/include/font8x8.h kernel/include/user_hello_blob.h
 	mkdir -p $(@D)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
-build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h kernel/include/user_hello_blob.h kernel/assets/wallpapers_pack.h
+build/obj/%.c.o: kernel/src/%.c kernel/include/font8x8.h kernel/include/user_hello_blob.h kernel/include/linux_hello_blob.h kernel/assets/wallpapers_pack.h
 	mkdir -p $(@D)
 	$(CC) $(CFLAGS) -c $< -o $@
 
@@ -53,19 +54,34 @@ $(USER_ELF): user/hello.c
 	mkdir -p $(@D)
 	$(CC) -static -nostdlib -m64 -O2 -fno-pie -no-pie -o $@ $<
 
+$(LINUX_HELLO): user/linux_hello.c
+	mkdir -p $(@D)
+	$(CC) -static -nostdlib -m64 -O2 -fno-pie -no-pie -o $@ $<
+
 kernel/include/user_hello_blob.h: $(USER_ELF)
 	python3 tools/gen_blob.py $(USER_ELF) $@
+
+kernel/include/linux_hello_blob.h: $(LINUX_HELLO)
+	python3 tools/gen_blob_linux.py $(LINUX_HELLO) $@
 
 kernel/assets/wallpapers_pack.h: tools/gen_wallpapers.py
 	mkdir -p kernel/assets
 	python3 tools/gen_wallpapers.py
 
 
-$(IMAGE): $(KERNEL) $(LIMINE_DIR)
+$(IMAGE): $(KERNEL) $(LIMINE_DIR) $(LINUX_HELLO)
 	rm -rf iso_root
-	mkdir -p iso_root/boot/limine iso_root/EFI/BOOT
+	mkdir -p iso_root/boot/limine iso_root/EFI/BOOT iso_root/linux
 	cp $(KERNEL) iso_root/boot/kernel
 	cp limine.conf iso_root/boot/limine/
+	cp $(LINUX_HELLO) iso_root/linux/hello
+	# Busybox static musl (download if network available)
+	@if [ ! -f iso_root/linux/busybox ]; then \
+		curl -fL -o iso_root/linux/busybox https://busybox.net/downloads/binaries/1.35.0-x86_64-linux-musl/busybox 2>/dev/null && chmod +x iso_root/linux/busybox || echo "busybox download skipped"; \
+	fi
+	@if [ -f iso_root/linux/busybox ]; then \
+		echo "busybox sha256: $$(sha256sum iso_root/linux/busybox | cut -d' ' -f1)"; \
+	fi
 	cp $(LIMINE_DIR)/limine-bios.sys $(LIMINE_DIR)/limine-bios-cd.bin $(LIMINE_DIR)/limine-uefi-cd.bin \
 		iso_root/boot/limine/
 	cp $(LIMINE_DIR)/BOOTX64.EFI $(LIMINE_DIR)/BOOTIA32.EFI iso_root/EFI/BOOT/
@@ -74,6 +90,7 @@ $(IMAGE): $(KERNEL) $(LIMINE_DIR)
 		-no-emul-boot -boot-load-size 4 -boot-info-table \
 		-hfsplus -apm-block-size 2048 \
 		--efi-boot boot/limine/limine-uefi-cd.bin \
+		-efi-boot-image --protective-msdos-label \
 		-efi-boot-part --efi-boot-image --protective-msdos-label \
 		iso_root -o $(IMAGE)
 	./$(LIMINE_DIR)/limine bios-install $(IMAGE)
