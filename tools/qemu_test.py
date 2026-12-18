@@ -133,6 +133,14 @@ type_line("scan arp")
 time.sleep(8)
 type_line("scan ports 10.0.2.2 1-8")
 time.sleep(10)
+type_line("tcp 10.0.2.2 80 hello")
+time.sleep(4)
+type_line("sniff filter tcp")
+time.sleep(1)
+type_line("sniff dump")
+time.sleep(1)
+type_line("sniff filter clear")
+time.sleep(1)
 type_line("sha256 abc")
 time.sleep(1)
 type_line("crc32 abc")
@@ -216,7 +224,7 @@ except Exception:
 text = out.decode(errors="ignore")
 
 checks = [
-    ("CruxOS v0.15.0", "about version"),
+    ("CruxOS v0.16.0", "about version"),
     ("PMM: total=", "mem command"),
     ("ticks=", "ticks command"),
     ("theme: light", "theme light"),
@@ -251,6 +259,10 @@ checks = [
     ("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "sha256 vector"),
     ("crc32:", "crc32 cmd"),
     ("crypt: ok", "crypt ok"),
+    ("tcp:", "tcp command"),
+    ("sniff: filter", "sniff filter cmd"),
+    ("shadow: on", "shadow on"),
+    ("shadow: off", "shadow off"),
     ("hello", "crypt round trip"),
     ("type=CMD", "saved log content"),
 ]
