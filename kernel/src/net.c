@@ -1,1 +1,1 @@
-$(cat)
+PLACEHOLDER_CONTENT
