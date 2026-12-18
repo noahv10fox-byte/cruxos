@@ -22,8 +22,9 @@ jobs:
 
       - name: Build CruxOS ISO
         run: |
-          make clean > /tmp/clean.log 2>&1
-          make -j"$(nproc)" > /tmp/make.log 2>&1
+          set -o pipefail
+          make clean > /tmp/clean.log 2>&1 || true
+          make -j"$(nproc)" 2>&1 | tail -120
 
       - name: Smoke test (boot + ping)
         run: |
