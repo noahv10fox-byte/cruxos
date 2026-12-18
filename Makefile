@@ -61,7 +61,7 @@ kernel/include/user_hello_blob.h: $(USER_ELF)
 
 $(LINUX_HELLO): user/linux_hello.c
 	mkdir -p $(@D)
-	$(CC) -static -nostdlib -m64 -O2 -fno-pie -no-pie -o $@ $<
+	$(CC) -static -nostdlib -m64 -O2 -fno-pie -no-pie -mno-sse -mno-sse2 -mno-mmx -mno-80387 -mno-red-zone -o $@ $<
 
 kernel/include/linux_hello_blob.h: $(LINUX_HELLO)
 	python3 tools/gen_blob_linux.py $(LINUX_HELLO) $@
