@@ -1,0 +1,1 @@
+This is a test line that is repeated many times to make the file large enough to test the size limit of the integration tool when passing UTF-8 text content directly.
