@@ -141,6 +141,16 @@ type_line("sniff dump")
 time.sleep(1)
 type_line("sniff filter clear")
 time.sleep(1)
+type_line("sombra status")
+time.sleep(1)
+type_line("sniff save /tmp/cap.txt")
+time.sleep(1)
+type_line("cat /tmp/cap.txt")
+time.sleep(1)
+type_line("http get 10.0.2.2 80 /")
+time.sleep(3)
+type_line("arp table")
+time.sleep(1)
 type_line("sha256 abc")
 time.sleep(1)
 type_line("crc32 abc")
@@ -224,7 +234,7 @@ except Exception:
 text = out.decode(errors="ignore")
 
 checks = [
-    ("CruxOS v0.16.0", "about version"),
+    ("CruxOS v0.17.0", "about version"),
     ("PMM: total=", "mem command"),
     ("ticks=", "ticks command"),
     ("theme: light", "theme light"),
@@ -263,6 +273,10 @@ checks = [
     ("sniff: filter", "sniff filter cmd"),
     ("shadow: on", "shadow on"),
     ("shadow: off", "shadow off"),
+    ("sombra: ", "sombra status"),
+    ("sniff save:", "sniff save cmd"),
+    ("http:", "http get cmd"),
+    ("arp table:", "arp table cmd"),
     ("hello", "crypt round trip"),
     ("type=CMD", "saved log content"),
 ]
