@@ -16,7 +16,65 @@ int net_arp_resolve(uint32_t ip, uint8_t *mac_out, int timeout_ticks);
 int net_ping(uint32_t ip, int *rtt_ticks);
 int net_udp_send(uint32_t dst_ip, uint16_t dst_port, uint16_t src_port,
                  const void *data, size_t len);
-int net_udp_recv(uint16_t port, void *buf, size_t bufsize, int timeout_ticks);
+int net_udp_recv(uint16_t port, void *buf, size_t buffsize, int timeout_ticks);
 uint32_t net_parse_ip(const char *s);
+
+/* Phase 11: raw network + sniffer + scans */
+#define SNIFF_CAP 64
+#define SNIFF_HEX 128
+typedef struct {
+    int used;
+    uint64_t tick;
+    uint8_t src_mac[6];
+    uint8_t dst_mac[6];
+    uint8_t src_ip[4];
+    uint8_t dst_ip[4];
+    uint16_t src_port;
+    uint16_t dst_port;
+    uint8_t proto; /* 6 tcp, 17 udp, 1 icmp, 0 other */
+    uint16_t len;
+    uint8_t hex[SNIFF_HEX];
+    int hex_len;
+    char summary[96];
+} sniff_pkt_t;
+
+void sniff_on(void);
+void sniff_off(void);
+int sniff_enabled(void);
+void sniff_clear(void);
+int sniff_count(void);
+const sniff_pkt_t *sniff_get(int idx);
+void sniff_dump_text(void (*out)(const char*));
+
+/* raw send: build ethernet frame manually */
+int net_raw_send(const uint8_t *dst_mac, uint16_t eth_type, const void *payload, size_t plen);
+
+/* raw ip send with custom protocol byte */
+int net_raw_ip_send(uint32_t dst_ip, uint8_t proto, const void *payload, size_t plen);
+
+/* arp scan: discover hosts on /24, fills ipsлmac (returns count) */
+int scan_arp(uint32_t base_ip, int *found_count);
+
+/* tcp syn scan: returns number of open ports found; fills arrays */
+#define SCAN_MAX 64
+typedef struct { uint16_t port; int state; int rtt_ticks; } scan_result_t;
+int scan_ports(uint32_t ip, uint16_t start, uint16_t end, scan_result_t *results, int maxres);
+
+/* tcp connect client */
+int tcp_connect(uint32_t ip, uint16_t port, const void *data, size_t len, int *rtt_ticks);
+
+/* arp poison (shadow mode) */
+int arp_poison(uint32_t target_ip, uint32_t spoofed_ip, int count);
+void arp_poison_stop(void);
+int arp_poison_active(void);
+
+/* syn flood (limited) */
+int syn_flood(uint32_t ip, uint16_t port, int count);
+void syn_flood_stop(void);
+int syn_flood_active(void);
+
+/* shadow mode */
+void shadow_set(int on);
+int shadow_get(void);
 
 #endif
