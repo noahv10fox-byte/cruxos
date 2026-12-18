@@ -13,6 +13,10 @@ void vm_unmap(uint64_t va);
 void vm_protect(uint64_t va, uint64_t flags);
 void vm_uncache_range(uint64_t va, uint64_t size);
 uint64_t vm_cr3(void);
+uint64_t vm_kernel_cr3(void);
+void vm_set_cr3(uint64_t cr3);
+uint64_t vm_create_address_space(void);
+void vm_guard_page(uint64_t va);
 uint64_t vm_table_count(void);
 uint64_t vm_mapped_pages(void);
 

@@ -22,6 +22,7 @@ typedef struct task {
     uint64_t r13;      /* 0x28 */
     uint64_t r14;      /* 0x30 */
     uint64_t r15;      /* 0x38 */
+    uint64_t rflags;   /* 0x40 */
 
     uint64_t id;
     char name[32];
@@ -34,11 +35,13 @@ typedef struct task {
     void *arg;
     void *stack_base;
     uint64_t stack_size;
+    uint8_t priority;
+    uint64_t cr3;
     struct task *next;
 } task_t;
 
 void task_init(void);
-task_t *task_create(const char *name, task_fn_t fn, void *arg, uint64_t quantum);
+task_t *task_create(const char *name, task_fn_t fn, void *arg, uint64_t quantum, uint8_t priority);
 void task_exit(void);
 void yield(void);
 void scheduler_tick(void);
