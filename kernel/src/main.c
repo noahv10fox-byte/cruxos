@@ -297,17 +297,17 @@ static void cmd_vtest(void) {
 }
 
 static void cmd_user(void) {
-    outs("user: loading ELF...\\n");
+    outs("user: loading ELF...\n");
     uint64_t entry = 0;
     if (elf_load(user_hello, user_hello_len, &entry) != 0) {
-        print_err("user: elf load failed\\n");
+        print_err("user: elf load failed\n");
         return;
     }
     uint64_t stack_top = 0x00007f0000000000ULL;
     uint64_t stack_base = stack_top - 4 * 0x1000ULL;
     for (uint64_t va = stack_base; va < stack_top; va += 0x1000ULL) {
         void *fr = pmm_alloc_frame();
-        if (!fr) { print_err("user: no stack frame\\n"); return; }
+        if (!fr) { print_err("user: no stack frame\n"); return; }
         for (int i = 0; i < 4096; i++) ((unsigned char *)fr)[i] = 0;
         vm_map(va, (uint64_t)fr - pmm_hhdm_offset(), VM_PRESENT | VM_WRITE | VM_USER);
     }
@@ -316,35 +316,35 @@ static void cmd_user(void) {
 
     user_mode_active = 1;
     user_exit_code = 0;
-    serial_puts("user: entering ring 3\\n");
+    serial_puts("user: entering ring 3\n");
     user_enter(entry, stack_top);
-    serial_puts("user: returned to kernel\\n");
-    outs("user: done\\n");
+    serial_puts("user: returned to kernel\n");
+    outs("user: done\n");
 }
 
 static void cmd_ls(const char *arg) {
     const char *path = (arg && *arg) ? arg : "/";
     struct vfs_node *n = vfs_resolve(path);
-    if (!n) { print_err("ls: not found\\n"); return; }
-    if (n->type != 1) { print_err("ls: not a directory\\n"); return; }
+    if (!n) { print_err("ls: not found\n"); return; }
+    if (n->type != 1) { print_err("ls: not a directory\n"); return; }
     for (struct vfs_node *c = n->child; c; c = c->next) {
         outs(c->name);
         if (c->type == 1) outs("/");
         outs("  ");
     }
-    outs("\\n");
+    outs("\n");
 }
 
 static void cmd_cat(const char *arg) {
-    if (!arg || !*arg) { print_err("cat: missing file\\n"); return; }
+    if (!arg || !*arg) { print_err("cat: missing file\n"); return; }
     struct vfs_node *n = vfs_resolve(arg);
-    if (!n) { print_err("cat: not found\\n"); return; }
-    if (n->type != 0) { print_err("cat: not a file\\n"); return; }
+    if (!n) { print_err("cat: not found\n"); return; }
+    if (n->type != 0) { print_err("cat: not a file\n"); return; }
     size_t pos = 0;
     char buf[256];
     for (;;) {
         int r = vfs_file_read(n, buf, sizeof(buf) - 1, &pos);
-        if (r < 0) { print_err("cat: read error\\n"); return; }
+        if (r < 0) { print_err("cat: read error\n"); return; }
         if (r == 0) break;
         buf[r] = '\0';
         outs(buf);
@@ -352,7 +352,7 @@ static void cmd_cat(const char *arg) {
 }
 
 static void cmd_write(const char *arg) {
-    if (!arg || !*arg) { print_err("write: missing args\\n"); return; }
+    if (!arg || !*arg) { print_err("write: missing args\n"); return; }
     char path[256];
     size_t i = 0;
     while (arg[i] && arg[i] != ' ' && i < 255) { path[i] = arg[i]; i++; }
@@ -360,7 +360,7 @@ static void cmd_write(const char *arg) {
     const char *text = arg + i;
     while (*text == ' ') text++;
     struct vfs_node *n = vfs_ensure_file(path);
-    if (!n) { print_err("write: cannot create file\\n"); return; }
+    if (!n) { print_err("write: cannot create file\n"); return; }
     n->size = 0;
     size_t pos = 0;
     size_t tlen = strlen(text);
@@ -371,27 +371,27 @@ static void cmd_write(const char *arg) {
     buf[bl] = '\n';
     bl++;
     int r = vfs_file_write(n, buf, bl, &pos);
-    if (r < 0) { print_err("write: failed (full?)\\n"); return; }
-    outs("ok\\n");
+    if (r < 0) { print_err("write: failed (full?)\n"); return; }
+    outs("ok\n");
 }
 
 static void cmd_mkdir(const char *arg) {
-    if (!arg || !*arg) { print_err("mkdir: missing path\\n"); return; }
-    if (vfs_mkdir(arg) != 0) { print_err("mkdir: failed\\n"); return; }
-    outs("ok\\n");
+    if (!arg || !*arg) { print_err("mkdir: missing path\n"); return; }
+    if (vfs_mkdir(arg) != 0) { print_err("mkdir: failed\n"); return; }
+    outs("ok\n");
 }
 
 static void cmd_rm(const char *arg) {
-    if (!arg || !*arg) { print_err("rm: missing path\\n"); return; }
-    if (vfs_remove(arg) != 0) { print_err("rm: failed\\n"); return; }
-    outs("ok\\n");
+    if (!arg || !*arg) { print_err("rm: missing path\n"); return; }
+    if (vfs_remove(arg) != 0) { print_err("rm: failed\n"); return; }
+    outs("ok\n");
 }
 
 static void print_tree(struct vfs_node *n, int depth) {
     for (int i = 0; i < depth; i++) outs("  ");
     outs(n->name);
     if (n->type == 1) outs("/");
-    outs("\\n");
+    outs("\n");
     for (struct vfs_node *c = n->child; c; c = c->next) print_tree(c, depth + 1);
 }
 
@@ -473,7 +473,7 @@ static void cmd_udp(const char *arg) {
     outs("udp: sent "); print_u64(tlen); outs(" bytes to "); outs(ipbuf); outs("\n");
 
     char rxbuf[512];
-    int n = net_udp_recv(1234, rxbuf, sizeof(rxbuf) - 1, 100);
+    int n = net_udp_send(ip, port, 1234, text, tlen);
     if (n >= 0) {
         rxbuf[n] = '\0';
         outs("udp: reply: "); outs(rxbuf); outs("\n");
@@ -502,6 +502,7 @@ static void cmd_events(void) {
     outs(" (level=");
     { char tmp[8]; int ti=0; uint64_t v=telemetry_get_level(); if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char x=tmp[a];tmp[a]=tmp[b];tmp[b]=x;} outs(tmp); }
     outs(")\n");
+    uint64_t show = n < 32 ? n : 32;
     uint64_t show = n < 32 ? n : 32;
     uint64_t start = n - show;
     for (uint64_t i = start; i < n; i++) {
@@ -671,12 +672,6 @@ void kmain(void) {
     pic_init();
     for (int i = 1; i < 16; i++) pic_set_mask(i);
     idt_init();
-    /* disable HPET legacy replacement so PIT IRQ0 is delivered */
-    {
-        uint64_t ho = hhdm_offset ? hhdm_offset : 0;
-        volatile uint64_t *hpcfg = (volatile uint64_t *)(0xFED00000ULL + ho + 0x10);
-        *hpcfg = 0;
-    }
     pit_init(100);
     syscall_init();
     net_init();
@@ -689,6 +684,7 @@ void kmain(void) {
     /* enable timer/interrupts early so splash can animate by ticks */
     pic_clear_mask(0);
     __asm__ volatile ("sti");
+    { uint64_t f; __asm__ volatile ("pushfq; popq %0" : "=r"(f)); serial_puts("main: after sti IF="); serial_putc((f&0x200)?'1':'0'); serial_puts("\n"); }
 
     desktop_boot_splash(1, 6);
     { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
