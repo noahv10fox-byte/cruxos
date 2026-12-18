@@ -3,12 +3,21 @@ import select
 import socket
 import subprocess
 import sys
+import threading
 import time
 
 iso = sys.argv[1] if len(sys.argv) > 1 else "cruxos.iso"
 sock_path = "/tmp/cruxos_qemu_monitor.sock"
 if os.path.exists(sock_path):
     os.unlink(sock_path)
+
+chunks = []
+def _drain(stream):
+    while True:
+        b = stream.read(4096)
+        if not b:
+            break
+        chunks.append(b)
 
 qemu = subprocess.Popen(
     ["qemu-system-x86_64", "-cdrom", iso, "-m", "128M",
@@ -18,6 +27,8 @@ qemu = subprocess.Popen(
      "-monitor", f"unix:{sock_path},server,nowait"],
     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
 )
+
+threading.Thread(target=_drain, args=(qemu.stdout,), daemon=True).start()
 
 def monitor(cmd):
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -81,18 +92,11 @@ type_line("halt")
 time.sleep(3)
 
 # collect output
-out = b""
-while True:
-    r,_,_ = select.select([qemu.stdout], [], [], 0.2)
-    if not r: break
-    chunk = os.read(qemu.stdout.fileno(), 4096)
-    if not chunk: break
-    out += chunk
-
+time.sleep(0.5)
 qemu.terminate()
 try: qemu.wait(timeout=5)
 except Exception: qemu.kill()
-
+out = b"".join(chunks)
 text = out.decode("utf-8", errors="ignore")
 # basic checks
 needed = ["CruxOS v0.22.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps", "LINUX_HELLO_OK"]
