@@ -34,6 +34,8 @@ void vga_clear(void);
 void vga_putc(char c);
 void vga_puts(const char *s);
 void vga_backspace(void);
+void vga_set_attr(uint8_t fg, uint8_t bg);
+void vga_tick(void);
 uint64_t vga_width(void);
 uint64_t vga_height(void);
 void vga_put_px(int x, int y, uint32_t c);
