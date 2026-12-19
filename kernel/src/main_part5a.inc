@@ -45,3 +45,15 @@ static void process_line(void) {
     else if (strcmp(line, "screen") == 0) cmd_screen();
     else if (strcmp(line, "vtest") == 0) cmd_vtest();
     else if (strcmp(line, "user") == 0) cmd_user();
+    else if (strcmp(line, "aes") == 0) cmd_aes(0);
+    else if (strcmp(line, "crux") == 0) cmd_crux("");
+    else if (strncmp(line, "crux ", 5) == 0) cmd_crux(line + 5);
+    else if (strcmp(line, "pacman") == 0) cmd_crux("");
+    else if (strncmp(line, "pacman ", 7) == 0) cmd_crux(line + 7);
+    else if (strcmp(line, "update") == 0) cmd_update("");
+    else if (strcmp(line, "fw") == 0) cmd_fw("");
+    else if (strncmp(line, "fw ", 3) == 0) cmd_fw(line + 3);
+    else if (strcmp(line, "useradd") == 0) cmd_useradd("");
+    else if (strncmp(line, "useradd ", 8) == 0) cmd_useradd(line + 8);
+    else if (strcmp(line, "login") == 0) cmd_login("");
+    else if (strncmp(line, "login ", 6) == 0) cmd_login(line + 6);

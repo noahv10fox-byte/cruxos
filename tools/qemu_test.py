@@ -66,7 +66,7 @@ def type_line(text):
 
 time.sleep(8)
 # basic
-for c in ["about","mem","ticks","ticks","spawn alpha","tasks","screen","net","arp","events","log","help"]:
+for c in ["about","mem","ticks","ticks","spawn alpha","tasks","screen","net","arp","events","log","help","aes","crux list","fw list"]:
     type_line(c); time.sleep(0.8)
 # fs
 for c in ["ls","write /hello.txt hello","cat /hello.txt","mkdir /tmp","ls","tree","cd /tmp","pwd","write /tmp/a.txt hi","append /tmp/a.txt !","cat /tmp/a.txt","cp /tmp/a.txt /tmp/b.txt","mv /tmp/b.txt /tmp/c.txt","stat /tmp/c.txt","cd /","rm /tmp/a.txt","rm /tmp/c.txt","rmdir /tmp","rm /hello.txt"]:
@@ -99,7 +99,7 @@ except Exception: qemu.kill()
 out = b"".join(chunks)
 text = out.decode("utf-8", errors="ignore")
 # basic checks
-needed = ["CruxOS v0.22.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps", "LINUX_HELLO_OK"]
+needed = ["CruxOS v0.27.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps", "LINUX_HELLO_OK", "crux packages:", "aes: self-test OK"]
 for n in needed:
     if n.lower() not in text.lower():
         print("MISSING:", n)

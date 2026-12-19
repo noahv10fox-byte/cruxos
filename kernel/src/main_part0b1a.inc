@@ -55,11 +55,17 @@ static void cmd_help(void) {
     outs("  crc32 <text> - CRC32 hash\n");
     outs("  crypt <enc|dec> <path> <key> - RC4 file encrypt/decrypt\n");
     outs("  shadow <on|off> - toggle shadow mode\n");
+    outs("  aes    - AES-128 self-test\n");
+    outs("  crux/pacman <list|search|install|remove|update> - package manager\n");
+    outs("  update - apply pending rolling update (rollback on failure)\n");
+    outs("  fw <on|off|add allow|block <port>|list|clear> - firewall\n");
+    outs("  useradd <name> - add user\n");
+    outs("  login <name> - log in as user\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-    outs("CruxOS v0.22.0\n");
+    outs("CruxOS v0.27.0\n");
     outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
     outs("Phase 18: Linux ELF64 static syscall compatibility layer.\n");
 }
@@ -68,9 +74,3 @@ static void cmd_clear(void) {
     vga_clear();
     serial_puts("\033[2J\033[H");
 }
-
-static void cmd_echo(const char *arg) {
-    outs(arg);
-    outs("\n");
-}
-
