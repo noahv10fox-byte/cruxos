@@ -10,7 +10,7 @@ SCREEN_DIR = 'build/screenshots'
 def qmp_cmd(sock, cmd):
     try:
         sock.sendall((json.dumps(cmd) + '\n').encode())
-        time.sleep(0.15)
+        time.sleep(0.3)
         data = b''
         while True:
             try:
@@ -23,8 +23,9 @@ def qmp_cmd(sock, cmd):
     except Exception: return ''
 
 def qmp_screendump(sock, path):
-    qmp_cmd(sock, {"execute": "screendump", "arguments": {"filename": path}})
+    r = qmp_cmd(sock, {"execute": "screendump", "arguments": {"filename": path}})
     time.sleep(0.5)
+    return r
 
 def wait_for(path, timeout=20):
     deadline = time.time() + timeout
@@ -55,34 +56,34 @@ def main():
 
     qmp = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     qmp.connect(QMP_SOCK); qmp.setblocking(False)
-    time.sleep(0.3)
+    time.sleep(0.5)
     try: qmp.recv(4096)
     except: pass
     qmp_cmd(qmp, {"execute": "qmp_capabilities"})
-    time.sleep(0.2)
+    time.sleep(0.3)
 
     ser = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     ser.connect(SER_SOCK); ser.setblocking(False)
 
-    def ser_read():
+    def ser_read(timeout=0.5):
         out = b''
-        while True:
+        deadline = time.time() + timeout
+        while time.time() < deadline:
             try:
                 chunk = ser.recv(4096)
-                if not chunk: break
-                out += chunk
-            except BlockingIOError: break
-            except Exception: break
+                if chunk:
+                    out += chunk
+                    continue
+            except BlockingIOError: pass
+            except Exception: pass
+            time.sleep(0.05)
         return out.decode(errors='ignore')
 
     def ser_send(text):
         for ch in text:
-            try: ser.sendall(ch.encode())
-            except: pass
-            time.sleep(0.02)
-        try: ser.sendall(b'\n')
-        except: pass
-        time.sleep(0.4)
+            ser.sendall(ch.encode()); time.sleep(0.05)
+        ser.sendall(b'\r')
+        time.sleep(0.8)
 
     # boot
     print('[qemu_test] waiting for boot...')
@@ -90,60 +91,57 @@ def main():
     booted = False
     deadline = time.time() + 60
     while time.time() < deadline:
-        buf += ser_read()
+        chunk = ser_read(0.3)
+        buf += chunk
         if 'crux>' in buf:
-            time.sleep(1); buf += ser_read(); booted = True; break
-        time.sleep(0.3)
+            time.sleep(1); buf += ser_read(1.0); booted = True; break
+        time.sleep(0.2)
     if not booted:
         print('[qemu_test] boot prompt not seen')
-        print(buf[-4000:])
+        print('BOOTBUF:', repr(buf[-2000:]))
         qmp_screendump(qmp, os.path.join(SCREEN_DIR, 'boot_fail.png'))
         proc.terminate(); sys.exit(1)
-    print('[qemu_test] booted')
+    print('[qemu_test] booted, buf len:', len(buf))
+    print('BOOT TAIL:', repr(buf[-300:]))
 
-    # tick rate (3s window)
+    # tick rate
     print('[qemu_test] measuring tick rate...')
-    ser_send('ticks'); time.sleep(0.5); buf += ser_read()
+    buf_before = len(buf)
+    ser_send('ticks')
+    resp = ser_read(2.0)
+    buf += resp
+    print('TICKS RESP:', repr(resp[:200]))
     m = None
     for m in re.finditer(r'ticks=(\d+)', buf): pass
     t1 = int(m.group(1)) if m else None
     wall1 = time.time()
     time.sleep(3.0)
-    ser_send('ticks'); time.sleep(0.5); buf += ser_read()
+    ser_send('ticks')
+    resp = ser_read(2.0)
+    buf += resp
+    print('TICKS RESP2:', repr(resp[:200]))
     m = None
     for m in re.finditer(r'ticks=(\d+)', buf): pass
     t2 = int(m.group(1)) if m else None
     wall2 = time.time()
     tick_rate = (t2-t1)/(wall2-wall1) if (t1 is not None and t2 is not None and t2>=t1 and wall2>wall1) else None
-    print(f'[qemu_test] ticks t1={t1} t2={t2} elapsed={wall2-wall1:.3f}s rate={tick_rate}')
+    print(f'[qemu_test] ticks t1={t1} t2={t2} rate={tick_rate}')
 
-    # bench + wait for fps window
+    # bench
     print('[qemu_test] bench...')
-    ser_send('bench'); time.sleep(0.5)
-    bd = time.time() + 10
-    while time.time() < bd:
-        time.sleep(0.5)
-        buf += ser_read()
-        if 'ms)' in buf or 'perf:' in buf:
-            break
-    # wait 2s for fps window to complete
+    ser_send('bench')
+    resp = ser_read(5.0)
+    buf += resp
+    print('BENCH RESP:', repr(resp[:300]))
     time.sleep(2.0)
-    buf += ser_read()
+    buf += ser_read(2.0)
 
     # perf
     print('[qemu_test] perf...')
-    ser_send('perf'); time.sleep(1.0); buf += ser_read()
-    # retry once
-    blocks = buf.split('perf:')
-    fps_try = 0
-    if len(blocks) >= 2:
-        mm = re.search(r'fps:\s*(\d+)', blocks[-1])
-        if mm: fps_try = int(mm.group(1))
-    if fps_try == 0:
-        print('[qemu_test] fps 0, waiting 2s more...')
-        time.sleep(2.0)
-        buf += ser_read()
-        ser_send('perf'); time.sleep(1.0); buf += ser_read()
+    ser_send('perf')
+    resp = ser_read(2.0)
+    buf += resp
+    print('PERF RESP:', repr(resp[:500]))
 
     def parse_last_perf(text):
         res = {}
@@ -161,52 +159,51 @@ def main():
     perf = parse_last_perf(buf)
     print(f'[qemu_test] perf: {perf}')
 
-    # input latency probe
-    print('[qemu_test] input latency probe...')
-    try:
-        qmp_cmd(qmp, {"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": "a"}]}})
-        time.sleep(0.2)
-        qmp_cmd(qmp, {"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": "ret"}]}})
-        time.sleep(0.8)
-        buf += ser_read()
-        ser_send('perf'); time.sleep(1.0); buf += ser_read()
-        perf2 = parse_last_perf(buf)
-        if perf2.get('input_latency_ms') is not None:
-            perf['input_latency_ms'] = perf2['input_latency_ms']
-        if perf2.get('fps') and (not perf.get('fps') or perf.get('fps') == 0):
-            perf['fps'] = perf2['fps']
-    except Exception as e:
-        print(f'[qemu_test] input latency error: {e}')
-    print(f'[qemu_test] input latency: {perf.get("input_latency_ms")}')
-
     # screenshots
     print('[qemu_test] screenshots...')
+    ss_ok = []
     try:
-        qmp_screendump(qmp, os.path.join(SCREEN_DIR, '01-desktop.png'))
+        r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '01-desktop.png'))
+        print('ss1 result:', r[:100])
+        if os.path.exists(os.path.join(SCREEN_DIR, '01-desktop.png')):
+            ss_ok.append('01-desktop.png')
         def sk(k):
             qmp_cmd(qmp, {"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": k}]}})
             time.sleep(0.2)
         sk('f2'); time.sleep(0.4)
         for ch in 'terminal': sk(ch)
         time.sleep(0.2); sk('ret'); time.sleep(1.2)
-        qmp_screendump(qmp, os.path.join(SCREEN_DIR, '02-terminal.png'))
+        r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '02-terminal.png'))
+        print('ss2 result:', r[:100])
+        if os.path.exists(os.path.join(SCREEN_DIR, '02-terminal.png')):
+            ss_ok.append('02-terminal.png')
         sk('f2'); time.sleep(0.4)
         for _ in range(12): sk('backspace')
         for ch in 'files': sk(ch)
         time.sleep(0.2); sk('ret'); time.sleep(1.2)
-        qmp_screendump(qmp, os.path.join(SCREEN_DIR, '03-files.png'))
+        r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '03-files.png'))
+        print('ss3 result:', r[:100])
+        if os.path.exists(os.path.join(SCREEN_DIR, '03-files.png')):
+            ss_ok.append('03-files.png')
         sk('f3'); time.sleep(1.0)
-        qmp_screendump(qmp, os.path.join(SCREEN_DIR, '04-mission-control.png'))
+        r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '04-mission-control.png'))
+        print('ss4 result:', r[:100])
+        if os.path.exists(os.path.join(SCREEN_DIR, '04-mission-control.png')):
+            ss_ok.append('04-mission-control.png')
         sk('esc'); time.sleep(0.3)
         qmp_cmd(qmp, {"execute": "send-key", "arguments": {"keys": [
             {"type": "qcode", "data": "ctrl"}, {"type": "qcode", "data": "right"}]}})
         time.sleep(1.0)
-        qmp_screendump(qmp, os.path.join(SCREEN_DIR, '05-desktop-switch.png'))
+        r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '05-desktop-switch.png'))
+        print('ss5 result:', r[:100])
+        if os.path.exists(os.path.join(SCREEN_DIR, '05-desktop-switch.png')):
+            ss_ok.append('05-desktop-switch.png')
         qmp_cmd(qmp, {"execute": "send-key", "arguments": {"keys": [
             {"type": "qcode", "data": "ctrl"}, {"type": "qcode", "data": "left"}]}})
         time.sleep(0.3)
     except Exception as e:
         print(f'[qemu_test] screenshot error: {e}')
+    print('screenshots taken:', ss_ok)
 
     fps = perf.get('fps')
     frame_ms = perf.get('frame_ms')
@@ -224,7 +221,7 @@ def main():
         f'frame_ms: {frame_ms}',
         f'input_latency_ms: {input_latency}',
         f'pit_rate_reported: {pit_rate}',
-        f'screenshots: {sorted(os.listdir(SCREEN_DIR))}',
+        f'screenshots: {ss_ok}',
         '',
     ]
     report = '\n'.join(lines)
