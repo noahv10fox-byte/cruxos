@@ -1,0 +1,26 @@
+name: apply phase 26
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-phase26.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patch
+        run: |
+          git apply patches/phase26-01.patch
+          rm -rf patches
+          rm .github/workflows/apply-phase26.yml
+          grep -n "CruxOS v0.30.0" kernel/src/desktop.c | head -2
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          git add -A
+          git commit -m "finish phase 26 desktop: disk widget and dock indicator"
+          git push
