@@ -31,6 +31,7 @@ static void process_line(void) {
     else if (strncmp(line, "echo ", 5) == 0) cmd_echo(line + 5);
     else if (strcmp(line, "echo") == 0) outs("\n");
     else if (strcmp(line, "mem") == 0) cmd_mem();
+    else if (strcmp(line, "services") == 0) cmd_services();
     else if (strcmp(line, "fps") == 0) cmd_fps();
     else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
     else if (strcmp(line, "time") == 0 || strcmp(line, "date") == 0) cmd_time();
