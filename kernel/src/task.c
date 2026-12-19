@@ -220,6 +220,13 @@ task_t *task_create(const char *name, task_fn_t fn, void *arg, uint64_t quantum,
     t->stack_base = alloc_stack(&t->stack_size);
     if (!t->stack_base) { task_used[(int)(t - tasks)] = 0; return 0; }
     t->cr3 = vm_create_address_space();
+    if (t->cr3) {
+        uint64_t prev_cr3;
+        __asm__ volatile ("mov %%cr3, %0" : "=r"(prev_cr3));
+        vm_set_cr3(t->cr3);
+        vm_guard_page((uint64_t)t->stack_base - 4096ULL);
+        vm_set_cr3(prev_cr3);
+    }
 
     uint64_t top = (uint64_t)t->stack_base + t->stack_size;
     top &= ~0xFULL;

@@ -107,19 +107,21 @@ static uint64_t *walk(uint64_t va, int create) {
     uint64_t idx2 = (va >> 21) & 0x1FF;
     uint64_t idx1 = (va >> 12) & 0x1FF;
 
-    uint64_t *pml4 = cr3_virt;
+    uint64_t cur_cr3;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(cur_cr3));
+    uint64_t *pml4 = (uint64_t *)virt_of(cur_cr3);
     if (!(pml4[idx4] & 1)) {
         if (!create) return 0;
         uint64_t *t = alloc_table();
         if (!t) return 0;
-        pml4[idx4] = phys_of(t) | VM_PRESENT | VM_WRITE | VM_USER;
+        pml4[idx4] = phys_of(t) | VM_PRESENT | VM_WRITE;
     }
     uint64_t *pdpt = (uint64_t *)virt_of(pml4[idx4] & 0x000FFFFFFFFFF000ULL);
     if (!(pdpt[idx3] & 1)) {
         if (!create) return 0;
         uint64_t *t = alloc_table();
         if (!t) return 0;
-        pdpt[idx3] = phys_of(t) | VM_PRESENT | VM_WRITE | VM_USER;
+        pdpt[idx3] = phys_of(t) | VM_PRESENT | VM_WRITE;
     }
     if (pdpt[idx3] & (1ULL << 7)) return 0;
     uint64_t *pd = (uint64_t *)virt_of(pdpt[idx3] & 0x000FFFFFFFFFF000ULL);
@@ -127,7 +129,7 @@ static uint64_t *walk(uint64_t va, int create) {
         if (!create) return 0;
         uint64_t *t = alloc_table();
         if (!t) return 0;
-        pd[idx2] = phys_of(t) | VM_PRESENT | VM_WRITE | VM_USER;
+        pd[idx2] = phys_of(t) | VM_PRESENT | VM_WRITE;
     }
     if (pd[idx2] & (1ULL << 7)) return 0;
     uint64_t *pt = (uint64_t *)virt_of(pd[idx2] & 0x000FFFFFFFFFF000ULL);
