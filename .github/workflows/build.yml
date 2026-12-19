@@ -25,7 +25,7 @@ jobs:
         run: |
           set -o pipefail
           make clean > /tmp/clean.log 2>&1 || true
-          make -j"$(nproc)" > /tmp/build.log 2>&1 && echo BUILD_OK || (echo "===ERR==="; grep -n "error:" /tmp/build.log | head -40; echo "===TAIL==="; tail -60 /tmp/build.log; exit 1)
+          make -j"$(nproc)" > /tmp/build.log 2>&1 && echo BUILD_OK || (echo "===BUILDLOG==="; cat /tmp/build.log; exit 1)
 
       - name: Upload logs on failure
         if: failure()
