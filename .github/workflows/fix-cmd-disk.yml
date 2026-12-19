@@ -1,0 +1,32 @@
+name: Fix cmd_disk in shell module
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'patches/cmd_disk.patch'
+      - '.github/workflows/fix-cmd-disk.yml'
+
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Restore good module and apply patch
+        run: |
+          git checkout 908e7a395791a46654946da97da58c80a1588b8b -- kernel/src/main_part0b1b.inc
+          git apply --check patches/cmd_disk.patch
+          git apply patches/cmd_disk.patch
+      - name: Remove patch and workflow, commit
+        run: |
+          rm -f patches/cmd_disk.patch
+          rmdir patches 2>/dev/null || true
+          rm -f .github/workflows/fix-cmd-disk.yml
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing"; else git commit -m "Restore cmd_disk in shell command module"; git push; fi
