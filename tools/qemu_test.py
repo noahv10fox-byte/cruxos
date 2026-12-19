@@ -68,7 +68,7 @@ def main():
         proc.terminate(); sys.exit(1)
     print('[qemu_test] booted OK')
 
-    # tick rate (abbreviated)
+    # tick rate
     for ch in 'ticks': ser.sendall(ch.encode()); time.sleep(0.02)
     ser.sendall(b'\n'); time.sleep(0.5); buf += ser_read()
     m = None
@@ -85,11 +85,9 @@ def main():
     tick_rate = (t2-t1)/(wall2-wall1) if (t1 is not None and t2 is not None and t2>=t1 and wall2>wall1) else None
     print(f'[qemu_test] tick_rate={tick_rate}')
 
-    # Try bench command
-    print('[qemu_test] trying bench...')
+    # bench
     for ch in 'bench': ser.sendall(ch.encode()); time.sleep(0.02)
     ser.sendall(b'\n')
-    # wait up to 10s for bench to complete
     bench_done = False
     bd = time.time() + 10
     while time.time() < bd:
@@ -99,8 +97,31 @@ def main():
             bench_done = True
             break
     print(f'[qemu_test] bench_done={bench_done}')
-    print('--- output tail ---')
-    print(buf[-1000:])
+
+    # Wait for fps window
+    time.sleep(1.5)
+
+    # perf
+    print('[qemu_test] trying perf...')
+    for ch in 'perf': ser.sendall(ch.encode()); time.sleep(0.02)
+    ser.sendall(b'\n')
+    time.sleep(1.0)
+    buf += ser_read()
+    print('--- perf output ---')
+    blocks = buf.split('perf:')
+    if len(blocks) >= 2:
+        print(blocks[-1][:800])
+    else:
+        print('no perf: found')
+        print(buf[-500:])
+
+    # Parse fps
+    fps = None
+    blocks = buf.split('perf:')
+    if len(blocks) >= 2:
+        mm = re.search(r'fps:\s*(\d+)', blocks[-1])
+        if mm: fps = int(mm.group(1))
+    print(f'[qemu_test] parsed fps={fps}')
 
     proc.terminate()
     try: proc.wait(timeout=5)
