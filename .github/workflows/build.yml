@@ -27,6 +27,17 @@ jobs:
           make clean > /tmp/clean.log 2>&1 || true
           make -j"$(nproc)" > /tmp/build.log 2>&1 && echo BUILD_OK || (echo "===ERR==="; grep -n "error:" /tmp/build.log | head -40; echo "===TAIL==="; tail -60 /tmp/build.log; exit 1)
 
-      - name: Smoke test (boot + ping)
+      - name: Smoke test (boot + perf + screenshots)
         run: |
-          python tools/qemu_test.py > /tmp/test.log 2>&1 || (echo "===FAILURES==="; grep -i "MISSING:" /tmp/test.log; echo "===DBG==="; grep -i "DBG:" /tmp/test.log; echo "===TAIL==="; tail -40 /tmp/test.log; exit 1)
+          python tools/qemu_test.py > /tmp/test.log 2>&1 || (echo "===FAILURES==="; grep -i "FAIL:" /tmp/test.log; echo "===TAIL==="; tail -40 /tmp/test.log; exit 1)
+
+      - name: Upload perf results and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cruxos-perf-${{ github.sha }}
+          path: |
+            build/perf_results.txt
+            build/screenshots/*.png
+            /tmp/test.log
+          if-no-files-found: warn
