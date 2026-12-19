@@ -27,6 +27,14 @@ context_switch:
     pushq %rax
     popfq
 
+    mov pending_cr3(%rip), %rax
+    test %rax, %rax
+    jz 1f
+    mov %cr3, %rcx
+    cmp %rcx, %rax
+    je 1f
+    mov %rax, %cr3
+1:
     mov 0x08(%rsi), %rax
     jmp *%rax
 .size context_switch, . - context_switch

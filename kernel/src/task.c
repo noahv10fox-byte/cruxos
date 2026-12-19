@@ -22,6 +22,7 @@ static uint64_t next_id = 1;
 static int scheduler_ready = 0;
 static int need_resched = 0;
 static int in_scheduler = 0;
+uint64_t pending_cr3 = 0;
 
 static void *alloc_stack(uint64_t *out_size) {
     uint64_t frames = STACK_FRAMES;
@@ -178,16 +179,7 @@ static void schedule_internal(int preempt) {
     current = picked;
     in_scheduler = 0;
 
-    if (picked->cr3 && picked->cr3 != 0) {
-        uint64_t cur = 0;
-        __asm__ volatile ("mov %%cr3, %0" : "=r"(cur));
-        if (cur != picked->cr3) vm_set_cr3(picked->cr3);
-    } else {
-        uint64_t kcr3 = vm_kernel_cr3();
-        uint64_t cur = 0;
-        __asm__ volatile ("mov %%cr3, %0" : "=r"(cur));
-        if (kcr3 && cur != kcr3) vm_set_cr3(kcr3);
-    }
+    pending_cr3 = picked->cr3 ? picked->cr3 : vm_kernel_cr3();
     context_switch(prev, picked);
 }
 
@@ -228,6 +220,8 @@ task_t *task_create(const char *name, task_fn_t fn, void *arg, uint64_t quantum,
     t->rflags = 0x202;
     t->stack_base = alloc_stack(&t->stack_size);
     if (!t->stack_base) { task_used[(int)(t - tasks)] = 0; return 0; }
+    /* Per-task address space (kernel mappings cloned). The switch happens
+       in context_switch after rsp/regs are restored to the new task stack. */
     t->cr3 = vm_create_address_space();
 
     uint64_t top = (uint64_t)t->stack_base + t->stack_size;
