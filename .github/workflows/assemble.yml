@@ -18,7 +18,8 @@ jobs:
       - name: Assemble desktop.c
         run: |
           if ls .parts/gz.* 1> /dev/null 2>&1; then
-            cat .parts/gz.* | base64 -d | gunzip > kernel/src/desktop.c
+            cat .parts/gz.* > /tmp/desktop.gz
+            gunzip -c /tmp/desktop.gz > kernel/src/desktop.c
             rm -f .parts/gz.*
           elif ls .parts/desktop.0* 1> /dev/null 2>&1; then
             cat .parts/desktop.0* > kernel/src/desktop.c
