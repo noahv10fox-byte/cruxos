@@ -38,6 +38,8 @@ static void process_line(void) {
     else if (strcmp(line, "pwd") == 0) cmd_pwd();
     else if (strcmp(line, "services") == 0) cmd_services();
     else if (strcmp(line, "fps") == 0) cmd_fps();
+    else if (strcmp(line, "perf") == 0) cmd_perf();
+    else if (strcmp(line, "bench") == 0) cmd_bench();
     else if (strcmp(line, "ticks") == 0 || strcmp(line, "uptime") == 0) cmd_ticks();
     else if (strcmp(line, "time") == 0 || strcmp(line, "date") == 0) cmd_time();
     else if (strcmp(line, "rand") == 0) cmd_rand();

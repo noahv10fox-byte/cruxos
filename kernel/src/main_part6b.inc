@@ -3,7 +3,7 @@
         if (desktop_active()) {
             desktop_handle_mouse();
             uint64_t now = pit_ticks();
-            if (now - last_render >= 3) {
+            if (desktop_needs_render() || (now - last_render >= 3)) {
                 desktop_render();
                 last_render = now;
             }
