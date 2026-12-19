@@ -1,7 +1,8 @@
-# CruxOS v0.30.0
+# CruxOS v0.31.0
 Freestanding x86_64 OS. Build: make. Run: make run.
 Commands: help about version mem fps ticks theme wallpaper ls cat write mkdir rm cd pwd stat cp mv echo net arp ping dns nslookup http tcp scan sniff recon sombra crack sha256 crc32 crypt shadow spoof synflood traceroute ports banner halt linux disk
 Phase 26: persistencia real de VFS en disco (disk save/load) + demo/showcase listo. Mission Control, widgets/notificaciones y dock pulidos. Arranque limpio con fondo 02-min-prompt.
+Phase 27: fuente 8x16 mas nitida, animaciones mas suaves en ventanas/dock/Mission Control, pulido visual (sombras, bordes, menubar, dock), arranque limpio, fondo 02-min-prompt por defecto.
 Phase18: Linux ELF64 static syscall compatibility layer. Run real Linux static binaries with `linux <path>` (e.g. `linux /linux/hello`, `linux /linux/busybox ls`, `linux /linux/busybox sh -c "echo hola"`). Supports write, read, open, close, mmap, mprotect, brk, clock_gettime, getpid, exit, exit_group, arch_prctl, uname, getcwd, fstat, ioctl/TCGETS, futex, clone. Errors as -errno.
 
 ## Linux compatibility

@@ -20,7 +20,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.30.0\n");
+    serial_puts("CruxOS v0.31.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';

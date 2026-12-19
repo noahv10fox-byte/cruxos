@@ -1,6 +1,6 @@
 # CruxOS Design
 
-v0.30.0. Freestanding x86_64 OS, Limine boot, QEMU target.
+v0.31.0. Freestanding x86_64 OS, Limine boot, QEMU target.
 
 ## Arch
 - Kernel: C + asm, no libc. PMM, heap, IDT, PIT, scheduler, VFS, net (e1000).
@@ -17,6 +17,11 @@ v0.30.0. Freestanding x86_64 OS, Limine boot, QEMU target.
 - Persistence: VFS save/load to ATA disk via `disk save` / `disk load` (sectors 1..64, magic CRUXPSV1).
 - Showcase UX: Mission Control, notification center widgets (clock/FPS/RAM/disk), dock running indicators, clean boot on desk 0 with wallpaper 02-min-prompt.
 - Demo script: docs/demo.md.
+
+## Phase 27 additions
+- Font: sharper 8x16 bitmap font (IBM VGA style) for all UI text, no metric changes.
+- Animations: smoother open/close/minimize/restore, dock magnification, Mission Control and workspace transitions.
+- Visual polish: consistent shadows/rounded corners, clean menubar and dock, default wallpaper 02-min-prompt, clean boot (no windows on start).
 
 ## Phase 17 additions
 - Visual: dock magnification with easing and hover labels, window snapping (top maximize, left/right half), animated Crux dropdown menu, finer shadows/rounded corners, time-based render with fps counter, Activity shows fps + PMM/heap RAM, 16 embedded wallpapers (default 02-min-prompt), `wallpaper <n>` and `fps` commands.

@@ -80,7 +80,7 @@ static int64_t lsys_uname(uint64_t buf) {
     for (int i = 0; sn[i]; i++) ((char *)buf)[i] = sn[i];
     const char *nn = "cruxos";
     for (int i = 0; nn[i]; i++) ((char *)buf)[65 + i] = nn[i];
-    const char *rel = "0.30.0";
+    const char *rel = "0.31.0";
     for (int i = 0; rel[i]; i++) ((char *)buf)[130 + i] = rel[i];
     const char *ver = "CruxOS Linux-compat";
     for (int i = 0; ver[i]; i++) ((char *)buf)[195 + i] = ver[i];
