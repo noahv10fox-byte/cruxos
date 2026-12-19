@@ -1,0 +1,229 @@
+diff --git a/README.md b/README.md
+index b379ddc..d776217 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# CruxOS v0.33.0
++# CruxOS v0.33.1
+ Freestanding x86_64 OS. Build: make. Run: make run.
+ Commands: help about version mem fps ticks theme wallpaper ls cat write mkdir rm cd pwd stat cp mv echo net arp ping dns nslookup http tcp scan sniff recon sombra crack sha256 crc32 crypt shadow spoof synflood traceroute ports banner halt linux disk
+ Phase 26: persistencia real de VFS en disco (disk save/load) + demo/showcase listo. Mission Control, widgets/notificaciones y dock pulidos. Arranque limpio con fondo 02-min-prompt.
+@@ -21,4 +21,4 @@ hola
+ 
+ Notes: Only static binaries are supported (no dynamic linker / PT_INTERP). glibc/musl static builds work best. Busybox static musl is downloaded during build and placed at /linux/busybox.
+ 
+-Phase 29: demo script aligned with real UI flows (terminal, browser Google/Firefox/Tor panel, files, Mission Control F3, notification center F4, desktop switch, dock, Spotlight F2), safe UI polish, and v0.33.0 bumps.
++Phase 29: demo script aligned with real UI flows (terminal, browser Google/Firefox/Tor panel, files, Mission Control F3, notification center F4, desktop switch, dock, Spotlight F2), safe UI polish, and v0.33.1 bumps.
+diff --git a/docs/demo.md b/docs/demo.md
+index bb2fc74..3720b9b 100644
+--- a/docs/demo.md
++++ b/docs/demo.md
+@@ -1,4 +1,4 @@
+-# CruxOS v0.33.0 - demo script
++# CruxOS v0.33.1 - demo script
+ 
+ Short guide for recording the showcase video. Boot the ISO in QEMU
+ (`make run` or CI smoke). Wait for the boot splash to finish.
+diff --git a/docs/design.md b/docs/design.md
+index 112f705..d8d4803 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -1,6 +1,6 @@
+ # CruxOS Design
+ 
+-v0.33.0. Freestanding x86_64 OS, Limine boot, QEMU target.
++v0.33.1. Freestanding x86_64 OS, Limine boot, QEMU target.
+ 
+ ## Arch
+ - Kernel: C + asm, no libc. PMM, heap, IDT, PIT, scheduler, VFS, net (e1000).
+diff --git a/kernel/src/desktop.c b/kernel/src/desktop.c
+index a69158f..5129f62 100644
+--- a/kernel/src/desktop.c
++++ b/kernel/src/desktop.c
+@@ -452,7 +452,7 @@ static void draw_window(Window *wn) {
+             }
+         }
+     } else if (wn->app == 1) {
+-        vga_draw_text(cx, cy, "CruxOS v0.33.0", C_TEXT(), 2);
++        vga_draw_text(cx, cy, "CruxOS v0.33.1", C_TEXT(), 2);
+         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
+         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
+         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
+@@ -548,7 +548,7 @@ static void draw_window(Window *wn) {
+             vga_draw_text(cx, row, "..", C_MUTED(), 1);
+             row += 16;
+         }
+-        for (struct vfs_node *c = files_dir ? files_dir->child : 0; c && row + 14 < wy + wh - 10; c = c->next) {
++        for (struct vfs_node *c = files_dir ? files_dir->child : 0; c && row + 14 < cy + 180; c = c->next) {
+             char label[40]; int li = 0;
+             if (c->type == 1) {
+                 const char *nm = c->name; while (*nm && li < 30) label[li++] = *nm++;
+@@ -562,7 +562,7 @@ static void draw_window(Window *wn) {
+             row += 16;
+         }
+         /* preview */
+-        int py = cy + 120;
++        int py = cy + 180;
+         if (py + 16 < wy + wh - 10) {
+             vga_draw_text(cx, py, "Preview:", C_MUTED(), 1);
+             py += 16;
+@@ -778,7 +778,7 @@ void desktop_init(void) {
+     new_window("About CruxOS", 360, 140, 320, 240, 1);
+     new_window("Activity", 220, 160, 340, 260, 2);
+     new_window("Sombra", 160, 200, 340, 260, 4);
+-    new_window("Files", 260, 120, 420, 320, 5);
++    new_window("Files", 260, 120, 440, 440, 5);
+     new_window("Browser", 140, 100, 560, 380, 6);
+     new_window("Settings", 280, 150, 400, 320, 7);
+     new_window("Music", 200, 180, 420, 300, 8);
+@@ -1218,49 +1218,49 @@ void desktop_handle_mouse(void) {
+                     else { wn->x=wn->ox; wn->y=wn->oy; wn->w=wn->ow; wn->h=wn->oh; wn->maximized=0; }
+                     prev_left=left; return;
+                 }
+-                if (wn->app == 5 && my >= wn->y + TITLE_H) {
+-                    int base_y = wn->y + TITLE_H + 10 + 32;
+-                    int idx = (my - base_y) / 16;
+-                    if (idx >= 0) {
+-                        if (files_dir && files_dir != vfs_root() && idx == 0) {
+-                            files_dir = files_dir->parent ? files_dir->parent : vfs_root();
+-                            files_sel = 0;
+-                            files_content[0] = 0;
+-                        } else {
+-                            int off = (files_dir && files_dir != vfs_root()) ? 1 : 0;
+-                            int i = idx - off;
+-                            if (i >= 0) {
+-                                struct vfs_node *c = files_dir ? files_dir->child : 0;
+-                                while (c && i > 0) { c = c->next; i--; }
+-                                if (c) {
+-                                    if (c->type == 1) {
+-                                        files_dir = c;
+-                                        files_sel = 0;
+-                                        files_content[0] = 0;
+-                                    } else {
+-                                        files_sel = c;
+-                                        size_t p = 0;
+-                                        int bi = 0;
+-                                        files_content[0] = 0;
+-                                        for (;;) {
+-                                            char tmp[128];
+-                                            size_t pp = p;
+-                                            int rr = vfs_file_read(c, tmp, 127, &pp);
+-                                            if (rr <= 0) break;
+-                                            tmp[rr] = 0;
+-                                            for (int k = 0; k < rr && bi < 511; k++) files_content[bi++] = tmp[k];
+-                                            p = pp;
++                wn->dragging = 1; wn->dox = mx - wn->x; wn->doy = my - wn->y;
++            } else {
++                if (wn->app == 5) {
++                        int base_y = wn->y + TITLE_H + 10 + 32;
++                        int idx = (my - base_y) / 16;
++                        if (idx >= 0) {
++                            if (files_dir && files_dir != vfs_root() && idx == 0) {
++                                files_dir = files_dir->parent ? files_dir->parent : vfs_root();
++                                files_sel = 0;
++                                files_content[0] = 0;
++                            } else {
++                                int off = (files_dir && files_dir != vfs_root()) ? 1 : 0;
++                                int i = idx - off;
++                                if (i >= 0) {
++                                    struct vfs_node *c = files_dir ? files_dir->child : 0;
++                                    while (c && i > 0) { c = c->next; i--; }
++                                    if (c) {
++                                        if (c->type == 1) {
++                                            files_dir = c;
++                                            files_sel = 0;
++                                            files_content[0] = 0;
++                                        } else {
++                                            files_sel = c;
++                                            size_t p = 0;
++                                            int bi = 0;
++                                            files_content[0] = 0;
++                                            for (;;) {
++                                                char tmp[128];
++                                                size_t pp = p;
++                                                int rr = vfs_file_read(c, tmp, 127, &pp);
++                                                if (rr <= 0) break;
++                                                tmp[rr] = 0;
++                                                for (int k = 0; k < rr && bi < 511; k++) files_content[bi++] = tmp[k];
++                                                p = pp;
++                                            }
++                                            files_content[bi] = 0;
+                                         }
+-                                        files_content[bi] = 0;
+                                     }
+                                 }
+                             }
+                         }
++                        prev_left = left; return;
+                     }
+-                    prev_left = left; return;
+-                }
+-                wn->dragging = 1; wn->dox = mx - wn->x; wn->doy = my - wn->y;
+-            } else {
+                 int onR = (mx >= wn->x + wn->w - 8) && (mx < wn->x + wn->w + 4) && (my >= wn->y + 4) && (my < wn->y + wn->h - 4);
+                 int onB = (my >= wn->y + wn->h - 8) && (my < wn->y + wn->h + 4) && (mx >= wn->x + 4) && (mx < wn->x + wn->w - 4);
+                 int onC = (mx >= wn->x + wn->w - 10) && (my >= wn->y + wn->h - 10);
+diff --git a/kernel/src/init.c b/kernel/src/init.c
+index 4426af8..e058728 100644
+--- a/kernel/src/init.c
++++ b/kernel/src/init.c
+@@ -91,7 +91,7 @@ static void write_motd(void) {
+     if (n) return;
+     vfs_create("/etc/motd");
+     n = vfs_resolve("/etc/motd");
+-    if (n) { const char *m = "CruxOS v0.33.0\n"; size_t p=0; vfs_file_write(n, m, 15, &p); }
++    if (n) { const char *m = "CruxOS v0.33.1\n"; size_t p=0; vfs_file_write(n, m, 15, &p); }
+ }
+ 
+ void init_register_builtin(void) {
+diff --git a/kernel/src/linux_syscall_impl2.inc b/kernel/src/linux_syscall_impl2.inc
+index 64dfc81..c8f5ea0 100644
+--- a/kernel/src/linux_syscall_impl2.inc
++++ b/kernel/src/linux_syscall_impl2.inc
+@@ -80,7 +80,7 @@ static int64_t lsys_uname(uint64_t buf) {
+     for (int i = 0; sn[i]; i++) ((char *)buf)[i] = sn[i];
+     const char *nn = "cruxos";
+     for (int i = 0; nn[i]; i++) ((char *)buf)[65 + i] = nn[i];
+-    const char *rel = "0.33.0";
++    const char *rel = "0.33.1";
+     for (int i = 0; rel[i]; i++) ((char *)buf)[130 + i] = rel[i];
+     const char *ver = "CruxOS Linux-compat";
+     for (int i = 0; ver[i]; i++) ((char *)buf)[195 + i] = ver[i];
+diff --git a/kernel/src/main_part0b1a.inc b/kernel/src/main_part0b1a.inc
+index 9675764..98a5a09 100644
+--- a/kernel/src/main_part0b1a.inc
++++ b/kernel/src/main_part0b1a.inc
+@@ -68,7 +68,7 @@ static void cmd_help(void) {
+ }
+ 
+ static void cmd_about(void) {
+-        outs("CruxOS v0.33.0\n");
++        outs("CruxOS v0.33.1\n");
+      outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
+      outs("Phase 26: persistencia real + showcase listo.\n");
+ }
+diff --git a/kernel/src/main_part1a.inc b/kernel/src/main_part1a.inc
+index 313481e..8f70e60 100644
+--- a/kernel/src/main_part1a.inc
++++ b/kernel/src/main_part1a.inc
+@@ -130,6 +130,6 @@ static void cmd_services(void) {
+     }
+ }
+ 
+-static void cmd_uname(void) { outs("CruxOS 0.33.0 x86_64\n"); }
++static void cmd_uname(void) { outs("CruxOS 0.33.1 x86_64\n"); }
+ static void cmd_whoami(void) { outs("root\n"); }
+ static void cmd_pwd(void) { outs("/"); }
+diff --git a/kernel/src/main_part6a.inc b/kernel/src/main_part6a.inc
+index 916ec28..22ac1e3 100644
+--- a/kernel/src/main_part6a.inc
++++ b/kernel/src/main_part6a.inc
+@@ -20,7 +20,7 @@ void kmain(void) {
+     }
+ 
+     serial_init();
+-    serial_puts("CruxOS v0.33.0\n");
++    serial_puts("CruxOS v0.33.1\n");
+     serial_puts("hhdm=");
+     {
+         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
