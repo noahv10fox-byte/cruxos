@@ -61,6 +61,8 @@ void kmain(void) {
     linux_syscall_init();
     net_init();
     if (net_present() && e1000_irq_line() >= 0) pic_clear_mask((uint8_t)e1000_irq_line());
+    init_register_builtin();
+    init_run_all();
 
     serial_puts("Type 'help' for commands.\n\n");
     vga_init(&fbinfo);
