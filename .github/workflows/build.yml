@@ -33,33 +33,22 @@ jobs:
       - name: Smoke test (boot + perf + screenshots)
         run: python tools/qemu_test.py
 
-      - name: Read perf results
-        id: read_results
-        run: |
-          if [ -f build/perf_results.txt ]; then
-            echo "results<<EOF" >> $GITHUB_OUTPUT
-            cat build/perf_results.txt >> $GITHUB_OUTPUT
-            echo "EOF" >> $GITHUB_OUTPUT
-          else
-            echo "results=FILE_NOT_FOUND" >> $GITHUB_OUTPUT
-          fi
-
-      - name: Upload results as issue comment
+      - name: Upload perf results
         uses: actions/github-script@v7
         with:
           script: |
-            const results = `${{ steps.read_results.outputs.results }}`;
-            console.log('RESULTS:\n' + results);
-            // Try to create a file using the API
-            const { data } = await github.rest.repos.createOrUpdateFileContents({
+            const fs = require('fs');
+            let content = 'FILE_NOT_FOUND';
+            try { content = fs.readFileSync('build/perf_results.txt', 'utf8'); } catch(e) { content = 'ERROR: ' + e.message; }
+            console.log('CONTENT:\n' + content);
+            await github.rest.repos.createOrUpdateFileContents({
               owner: 'noahv10fox-byte',
               repo: 'cruxos',
               path: 'ci_perf_results.txt',
               message: 'ci perf results',
-              content: Buffer.from(results).toString('base64'),
+              content: Buffer.from(content).toString('base64'),
               branch: 'main'
             });
-            console.log('File created:', data.content.path);
 
       - name: Upload perf results and screenshots
         if: always()
