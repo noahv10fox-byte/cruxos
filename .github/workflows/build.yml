@@ -20,6 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
+          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build CruxOS ISO
         run: |
@@ -29,6 +30,21 @@ jobs:
 
       - name: Smoke test (boot + perf + screenshots)
         run: python tools/qemu_test.py
+
+      - name: Commit perf results
+        if: always()
+        run: |
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          mkdir -p ci_results
+          cp build/perf_results.txt ci_results/perf_results.txt 2>/dev/null || true
+          git add ci_results/perf_results.txt
+          if git diff --cached --quiet; then
+            echo "no changes"
+          else
+            git commit -m "ci: perf results"
+            git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/noahv10fox-byte/cruxos.git main
+          fi
 
       - name: Upload perf results and screenshots
         if: always()
