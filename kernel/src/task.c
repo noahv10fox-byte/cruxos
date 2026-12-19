@@ -137,7 +137,7 @@ void task_init(void) {
     int i=0; for(; bn[i] && i<31; i++) boot->name[i]=bn[i]; boot->name[i]='\0';
     boot->state = TASK_RUNNING;
     boot->quantum = DEFAULT_QUANTUM;
-    boot->priority = 3;
+    boot->priority = 10;
     boot->cr3 = 0;
     boot->rflags = 0x202;
     boot->fn = 0;
@@ -219,8 +219,6 @@ task_t *task_create(const char *name, task_fn_t fn, void *arg, uint64_t quantum,
     t->rflags = 0x202;
     t->stack_base = alloc_stack(&t->stack_size);
     if (!t->stack_base) { task_used[(int)(t - tasks)] = 0; return 0; }
-    /* Per-task address space (kernel mappings cloned). The switch happens
-       in context_switch after rsp/regs are restored to the new task stack. */
     t->cr3 = vm_create_address_space();
 
     uint64_t top = (uint64_t)t->stack_base + t->stack_size;
@@ -260,6 +258,7 @@ void task_exit(void) {
     picked->state = TASK_RUNNING;
     current = picked;
     in_scheduler = 0;
+    pending_cr3 = picked->cr3 ? picked->cr3 : vm_kernel_cr3();
     __asm__ volatile ("sti");
     context_switch(prev, picked);
     for(;;) __asm__ volatile("hlt");
