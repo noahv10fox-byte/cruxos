@@ -452,7 +452,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.32.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.33.0", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
@@ -592,7 +592,10 @@ static void draw_window(Window *wn) {
         vga_draw_text(cx+8, cy+130, "- Files", C_ACCENT(), 1);
         vga_draw_text(cx+8, cy+148, "- Activity", C_ACCENT(), 1);
         vga_draw_text(cx+8, cy+166, "- Terminal help", C_ACCENT(), 1);
-        vga_draw_text(cx, cy+200, "Tor-like panel: .onion not resolved in this build.", C_MUTED(), 1);
+        vga_draw_text(cx+8, cy+184, "- Google", C_ACCENT(), 1);
+        vga_draw_text(cx+8, cy+202, "- Firefox", C_ACCENT(), 1);
+        vga_draw_text(cx+8, cy+220, "- Tor (.onion) panel", C_ACCENT(), 1);
+        vga_draw_text(cx, cy+250, "Tor-like panel: .onion not resolved in this build.", C_MUTED(), 1);
     }
     else if (wn->app == 7) {
         /* Settings */
@@ -1373,10 +1376,13 @@ void desktop_handle_key(int c) {
         else if (c == '\b') term_putc('\b');
         else term_putc((char)c);
     }
-    /* keyboard menu: 'm' toggles menu */
-    if (c == 'm') { menu_open = !menu_open; if (menu_open) menu_anim = 8; ctx_open = 0; }
-    if (c == 'l') { desktop_set_theme(1); }
-    if (c == 'd') { desktop_set_theme(0); }
+    /* keyboard menu: 'm' toggles menu (only when terminal not focused) */
+    int term_focused = (focused_win >= 0 && focused_win < nwin && wins[focused_win].app == 0);
+    if (!term_focused) {
+        if (c == 'm') { menu_open = !menu_open; if (menu_open) menu_anim = 8; ctx_open = 0; }
+        if (c == 'l') { desktop_set_theme(1); }
+        if (c == 'd') { desktop_set_theme(0); }
+    }
 }
 
 void desktop_term_putc(char c) { term_putc(c); }
