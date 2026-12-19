@@ -699,7 +699,7 @@ void desktop_boot_splash(int step, int total) {
     vga_draw_text((W-200)/2, H/2 - 10, "Booting kernel...", 0x94a3b8, 1);
     int bw = W*2/3; int bh = 16;
     int bx = (W-bw)/2; int by = H/2 + 30;
-    vga_fill_rect(bx, by, bw, bh, 0x1e293b);
+    vga_fill_rect(bx, by, bw, bh, 0x1e29b);
     int fill = (total>0) ? (bw*step/total) : 0;
     vga_fill_rect(bx, by, fill, bh, 0x2563eb);
     for (int i=0;i<bw;i++){ vga_put_px(bx+i,by,0x2563eb); vga_put_px(bx+i,by+bh-1,0x2563eb);}
