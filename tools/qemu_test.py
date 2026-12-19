@@ -68,44 +68,39 @@ def main():
         proc.terminate(); sys.exit(1)
     print('[qemu_test] booted OK')
 
-    # tick rate measurement
-    print('[qemu_test] measuring tick rate...')
-    for ch in 'ticks':
-        ser.sendall(ch.encode()); time.sleep(0.02)
-    ser.sendall(b'\n'); time.sleep(0.5)
-    buf += ser_read()
+    # tick rate (abbreviated)
+    for ch in 'ticks': ser.sendall(ch.encode()); time.sleep(0.02)
+    ser.sendall(b'\n'); time.sleep(0.5); buf += ser_read()
     m = None
     for m in re.finditer(r'ticks=(\d+)', buf): pass
     t1 = int(m.group(1)) if m else None
     wall1 = time.time()
     time.sleep(2.0)
-    for ch in 'ticks':
-        ser.sendall(ch.encode()); time.sleep(0.02)
-    ser.sendall(b'\n'); time.sleep(0.5)
-    buf += ser_read()
+    for ch in 'ticks': ser.sendall(ch.encode()); time.sleep(0.02)
+    ser.sendall(b'\n'); time.sleep(0.5); buf += ser_read()
     m = None
     for m in re.finditer(r'ticks=(\d+)', buf): pass
     t2 = int(m.group(1)) if m else None
     wall2 = time.time()
-    tick_rate = None
-    if t1 is not None and t2 is not None and t2 >= t1 and (wall2-wall1) > 0:
-        tick_rate = (t2 - t1) / (wall2 - wall1)
-    print(f'[qemu_test] ticks t1={t1} t2={t2} rate={tick_rate}')
+    tick_rate = (t2-t1)/(wall2-wall1) if (t1 is not None and t2 is not None and t2>=t1 and wall2>wall1) else None
+    print(f'[qemu_test] tick_rate={tick_rate}')
 
-    # Try perf command
-    print('[qemu_test] trying perf...')
-    for ch in 'perf':
-        ser.sendall(ch.encode()); time.sleep(0.02)
-    ser.sendall(b'\n'); time.sleep(1.0)
-    buf += ser_read()
-    print('--- perf output ---')
-    # find last perf: block
-    blocks = buf.split('perf:')
-    if len(blocks) >= 2:
-        print(blocks[-1][:500])
-    else:
-        print('no perf: found')
-        print(buf[-500:])
+    # Try bench command
+    print('[qemu_test] trying bench...')
+    for ch in 'bench': ser.sendall(ch.encode()); time.sleep(0.02)
+    ser.sendall(b'\n')
+    # wait up to 10s for bench to complete
+    bench_done = False
+    bd = time.time() + 10
+    while time.time() < bd:
+        time.sleep(0.5)
+        buf += ser_read()
+        if 'ms)' in buf or 'perf:' in buf:
+            bench_done = True
+            break
+    print(f'[qemu_test] bench_done={bench_done}')
+    print('--- output tail ---')
+    print(buf[-1000:])
 
     proc.terminate()
     try: proc.wait(timeout=5)
