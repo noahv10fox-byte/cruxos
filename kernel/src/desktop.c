@@ -13,6 +13,8 @@
 #include "rtc.h"
 #include <stdint.h>
 #include <stddef.h>
+
+/* Minimal stub - full desktop will be restored separately */
 void desktop_init(void){}
 void desktop_render(void){}
 void desktop_handle_mouse(void){}
