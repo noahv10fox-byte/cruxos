@@ -6,6 +6,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,7 +23,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           submodules: recursive
-          token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Build CruxOS ISO
         run: |
@@ -31,20 +33,36 @@ jobs:
       - name: Smoke test (boot + perf + screenshots)
         run: python tools/qemu_test.py
 
-      - name: Commit perf results
+      - name: Upload perf results via API
         if: always()
         run: |
-          git config user.name "Ciberespai Team"
-          git config user.email "noahv10fox@gmail.com"
-          mkdir -p ci_results
-          cp build/perf_results.txt ci_results/perf_results.txt 2>/dev/null || true
-          git add ci_results/perf_results.txt
-          if git diff --cached --quiet; then
-            echo "no changes"
-          else
-            git commit -m "ci: perf results"
-            git push https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/noahv10fox-byte/cruxos.git main
-          fi
+          python3 - <<'PY'
+          import base64, json, os, urllib.request, sys
+          token = os.environ.get('GITHUB_TOKEN','')
+          print('TOKEN length:', len(token))
+          # Try to get the perf results file
+          path = 'build/perf_results.txt'
+          if not os.path.exists(path):
+              print('perf_results.txt not found')
+              sys.exit(1)
+          content = open(path,'rb').read()
+          encoded = base64.b64encode(content).decode()
+          url = 'https://api.github.com/repos/noahv10fox-byte/cruxos/contents/perf_results.txt'
+          data = {'message': 'perf results', 'content': encoded, 'branch': 'main'}
+          req = urllib.request.Request(url, data=json.dumps(data).encode(), headers={
+              'Authorization': f'token {token}',
+              'Content-Type': 'application/json'
+          }, method='PUT')
+          try:
+              resp = urllib.request.urlopen(req)
+              print('upload success:', resp.status)
+              print(resp.read().decode()[:200])
+          except urllib.error.HTTPError as e:
+              print('HTTP error:', e.code, e.reason)
+              print(e.read().decode()[:500])
+          except Exception as e:
+              print('error:', e)
+          PY
 
       - name: Upload perf results and screenshots
         if: always()
