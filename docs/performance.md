@@ -1,4 +1,4 @@
-# CruxOS Performance (v0.35.0)
+# CruxOS Performance (v0.36.0)
 
 Phase 30 added measurement (`perf`/`bench`, dirty flag, frame time, input latency).
 Phase 31 raised the timer frequency so the desktop can reach ~120 fps when moving.

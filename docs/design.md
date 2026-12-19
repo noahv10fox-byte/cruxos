@@ -1,6 +1,6 @@
 # CruxOS Design
 
-v0.35.0. Freestanding x86_64 OS, Limine boot, QEMU target.
+v0.36.0. Freestanding x86_64 OS, Limine boot, QEMU target.
 
 ## Arch
 - Kernel: C + asm, no libc. PMM, heap, IDT, PIT, scheduler, VFS, net (e1000).

@@ -1,4 +1,4 @@
-# CruxOS v0.35.0 - demo script
+# CruxOS v0.36.0 - demo script
 
 Short guide for recording the showcase video. Boot the ISO in QEMU
 (`make run` or CI smoke). Wait for the boot splash to finish.
