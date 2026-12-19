@@ -91,7 +91,7 @@ static void write_motd(void) {
     if (n) return;
     vfs_create("/etc/motd");
     n = vfs_resolve("/etc/motd");
-    if (n) { const char *m = "CruxOS v0.28.0\n"; size_t p=0; vfs_file_write(n, m, 15, &p); }
+    if (n) { const char *m = "CruxOS v0.29.0\n"; size_t p=0; vfs_file_write(n, m, 15, &p); }
 }
 
 void init_register_builtin(void) {
