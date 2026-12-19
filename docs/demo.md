@@ -1,4 +1,4 @@
-# CruxOS v0.33.1 - demo script
+# CruxOS v0.34.0 - demo script
 
 Short guide for recording the showcase video. Boot the ISO in QEMU
 (`make run` or CI smoke). Wait for the boot splash to finish.
@@ -11,7 +11,7 @@ Short guide for recording the showcase video. Boot the ISO in QEMU
 
 ## 2. Terminal (20 s)
 - Click the Terminal dock icon (or desktop Terminal icon) to open it.
-- Run: `help`, `about`, `mem`, `fps`, `ticks`, `time`.
+- Run: `help`, `about`, `mem`, `fps`, `ticks`, `time`, `perf`, `bench`.
 - Run: `ls`, `write /demo.txt hello`, `cat /demo.txt`.
 - Run: `disk` (shows ATA info if a disk is attached).
 - Close the Terminal with the red window button.
@@ -36,12 +36,4 @@ Short guide for recording the showcase video. Boot the ISO in QEMU
 - Show dock magnification and open/close an app from the dock.
 
 ## 7. Persistence (15 s)
-- In Terminal: `write /save.txt persisted`, then `disk save`.
-- `disk load`, then `cat /save.txt` to confirm restore.
-
-## 8. Linux compatibility (10 s)
-- Run `linux /linux/hello` and show `LINUX_HELLO_OK`.
-
-## 9. Wrap up (5 s)
-- Toggle theme from Control Center (menubar) or Spotlight/app menu.
-- Shut down with `halt` or the menubar Shut Down entry.
+- In Terminal: `write /hello.txt hi`, `disk save`, reboot, `disk load`, `cat /hello.txt`.
