@@ -89,7 +89,7 @@ static void cmd_ls(const char *arg) {
     const char *path = (arg && *arg) ? arg : "/";
     struct vfs_node *n = vfs_resolve(path);
     if (!n) { print_err("ls: not found\n"); return; }
-    if (n->type != 1) { print_err("ls: not a directory\n"); return; }
+    if (n->type != 1) { print_err("ls: not a file\n"); return; }
     for (struct vfs_node *c = n->child; c; c = c->next) {
         outs(c->name);
         if (c->type == 1) outs("/");
@@ -130,6 +130,6 @@ static void cmd_services(void) {
     }
 }
 
-static void cmd_uname(void) { outs("CruxOS 0.35.0 x86_64\n"); }
+static void cmd_uname(void) { outs("CruxOS 0.36.0 x86_64\n"); }
 static void cmd_whoami(void) { outs("root\n"); }
 static void cmd_pwd(void) { outs("/"); }
