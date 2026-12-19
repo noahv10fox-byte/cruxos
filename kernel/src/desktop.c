@@ -52,8 +52,10 @@ static int cc_anim = 0;
 static int current_workspace = 0;
 #define WORKSPACE_COUNT 4
 static int mc_open = 0;        /* mission control overlay */
+static int mc_anim = 0;
 static int nc_open = 0;        /* notification center */
 static int nc_anim = 0;
+static int spotlight_anim = 0;
 
 typedef struct {
     int x, y, w, h;
@@ -269,7 +271,7 @@ static void draw_dock(void) {
     fill_round_rect_blend_i(dx, dy, dw, DOCK_H, 18, C_DOCK(), 210);
     vga_fill_rect_blend(dx, dy, dw, 1, 0xffffff, desktop_theme?40:25);
     const char *labels[] = {"Terminal","Files","Browser","Notes","Music","Settings","Activity","About","Sombra","Trash"};
-    int appmap[] = {0,5,6,9,8,7,2,1,4,-1};
+    static int dock_grow[10] = {0};
     int hover_idx = -1;
     for (int i=0;i<icons;i++) {
         int ix = dx + 10 + i*slot;
@@ -284,30 +286,32 @@ static void draw_dock(void) {
         int ix = dx + 10 + i*slot;
         int iy = dy + 10;
         /* hover magnification with smooth easing */
-        int grow = 0;
+        int target = 0;
         int center = ix + 26;
         int dist = mouse_x - center;
         if (dist < 0) dist = -dist;
         if (mouse_y >= dy && mouse_y < dy + DOCK_H + 10) {
             if (dist < 46) {
-                /* ease-out: larger near center, smooth falloff */
                 int d = dist;
                 int base = 46 - d;
-                grow = (base * base) / 150;
-                if (grow > 16) grow = 16;
+                target = (base * base) / 150;
+                if (target > 16) target = 16;
             }
-        }
-        /* neighbor influence (macOS style) */
-        if (mouse_y >= dy && mouse_y < dy + DOCK_H + 10) {
             int ndist = dist - 72;
             if (ndist < 0) ndist = -ndist;
             if (ndist < 72) {
                 int add = (72 - ndist) / 12;
                 if (add > 6) add = 6;
-                grow += add;
-                if (grow > 18) grow = 18;
+                target += add;
+                if (target > 18) target = 18;
             }
         }
+        /* temporal smoothing for soft transition */
+        int gcur = dock_grow[i];
+        if (gcur < target) gcur += (target - gcur + 2) / 3;
+        else if (gcur > target) gcur -= (gcur - target + 3) / 4;
+        dock_grow[i] = gcur;
+        int grow = gcur;
         int bx = ix - grow/2;
         int by = iy - grow;
         int bsz = 52 + grow;
@@ -448,7 +452,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.31.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.32.0", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
@@ -869,6 +873,9 @@ void desktop_render(void) {
     }
     /* spotlight search overlay */
     if (spotlight_open) {
+        if (spotlight_anim > 0) spotlight_anim--;
+        int sa = 10 - spotlight_anim;
+        int syoff = (10 - sa) * 3;
         /* dim background */
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) {
@@ -879,7 +886,7 @@ void desktop_render(void) {
                 vga_put_px(x, y, ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)b);
             }
         int bw = 520, bh = 56;
-        int bx = (W - bw) / 2, by = H / 4;
+        int bx = (W - bw) / 2, by = H / 4 - syoff;
         fill_round_rect_blend_i(bx - 6, by - 6, bw + 12, bh + 12, 16, 0x000000, 140);
         fill_round_rect_i(bx, by, bw, bh, 12, desktop_theme ? 0xffffff : 0x1f2937);
         /* search icon */
@@ -922,8 +929,11 @@ void desktop_render(void) {
     }
     /* control center panel */
     if (cc_open) {
+        if (cc_anim > 0) cc_anim--;
+        int ca = 10 - cc_anim;
+        int slide = (10 - ca) * 4;
         int pw = 260, ph = 320;
-        int px = W - pw - 12, py = MENUBAR_H + 8;
+        int px = W - pw - 12, py = MENUBAR_H + 8 - slide;
         fill_round_rect_blend_i(px - 4, py - 4, pw + 8, ph + 8, 14, 0x000000, 140);
         fill_round_rect_i(px, py, pw, ph, 12, desktop_theme ? 0xffffff : 0x1f2937);
         vga_draw_text(px + 16, py + 12, "Control Center", C_TEXT(), 2);
@@ -954,13 +964,17 @@ void desktop_render(void) {
 
     /* phase 25: mission control overlay */
     if (mc_open) {
-        /* dim */
+        if (mc_anim > 0) mc_anim--;
+        int a = 10 - mc_anim; /* 0..10 */
+        /* dim (fade in) */
+        int dim = 5 + (5 * (10 - a)) / 10; /* 10..5 */
         for (int y=0;y<H;y++) for (int x=0;x<W;x++) {
             uint32_t c = vga_get_px(x,y);
-            int r=((c>>16)&0xFF)*5/10, g=((c>>8)&0xFF)*5/10, b=(c&0xFF)*5/10;
+            int r=((c>>16)&0xFF)*dim/10, g=((c>>8)&0xFF)*dim/10, b=(c&0xFF)*dim/10;
             vga_put_px(x,y,((uint32_t)r<<16)|((uint32_t)g<<8)|(uint32_t)b);
         }
-        vga_draw_text(W/2-80, 16, "Mission Control", C_TEXT(), 2);
+        int slide = (10 - a) * 2;
+        vga_draw_text(W/2-80, 16 - slide, "Mission Control", C_TEXT(), 2);
         /* workspace tabs */
         for (int ws=0; ws<WORKSPACE_COUNT; ws++) {
             int tx = W/2 - (WORKSPACE_COUNT*70)/2 + ws*70;
@@ -997,8 +1011,11 @@ void desktop_render(void) {
 
     /* phase 25: notification center panel */
     if (nc_open) {
+        if (nc_anim > 0) nc_anim--;
+        int na = 10 - nc_anim;
+        int slide = (10 - na) * 6;
         int pw = 300, ph = H - MENUBAR_H - 20;
-        int px = W - pw - 12, py = MENUBAR_H + 8;
+        int px = W - pw - 12 + slide, py = MENUBAR_H + 8;
         fill_round_rect_blend_i(px - 6, py - 6, pw + 12, ph + 12, 16, 0x000000, 160);
         fill_round_rect_i(px, py, pw, ph, 12, desktop_theme ? 0xffffff : 0x1f2937);
         vga_draw_text(px+16, py+12, "Notifications", C_TEXT(), 2);
@@ -1094,12 +1111,12 @@ void desktop_handle_mouse(void) {
         if (my < MENUBAR_H && mx < 70) { menu_open = !menu_open; if (menu_open) menu_anim = 8; ctx_open = 0; spotlight_open = 0; cc_open = 0; nc_open = 0; prev_left = left; return; }
         /* workspace / mc / nc triggers */
         if (my < MENUBAR_H && mx >= W-320 && mx < W-285) { current_workspace = (current_workspace + 1) % WORKSPACE_COUNT; desktop_toast("Workspace switched"); prev_left = left; return; }
-        if (my < MENUBAR_H && mx >= W-280 && mx < W-255) { mc_open = !mc_open; nc_open = 0; cc_open = 0; spotlight_open = 0; prev_left = left; return; }
-        if (my < MENUBAR_H && mx >= W-255 && mx < W-230) { nc_open = !nc_open; mc_open = 0; cc_open = 0; spotlight_open = 0; prev_left = left; return; }
+        if (my < MENUBAR_H && mx >= W-280 && mx < W-255) { mc_open = !mc_open; if (mc_open) mc_anim = 10; nc_open = 0; cc_open = 0; spotlight_open = 0; prev_left = left; return; }
+        if (my < MENUBAR_H && mx >= W-255 && mx < W-230) { nc_open = !nc_open; if (nc_open) nc_anim = 10; mc_open = 0; cc_open = 0; spotlight_open = 0; prev_left = left; return; }
         /* spotlight trigger */
-        if (my < MENUBAR_H && mx >= W-230 && mx < W-195) { spotlight_open = !spotlight_open; if (spotlight_open) { spotlight_len = 0; spotlight_buf[0]=0; cc_open=0; mc_open=0; nc_open=0; } prev_left = left; return; }
+        if (my < MENUBAR_H && mx >= W-230 && mx < W-195) { spotlight_open = !spotlight_open; if (spotlight_open) { spotlight_len = 0; spotlight_buf[0]=0; spotlight_anim=10; cc_open=0; mc_open=0; nc_open=0; } prev_left = left; return; }
         /* control center trigger */
-        if (my < MENUBAR_H && mx >= W-160 && mx < W-80) { cc_open = !cc_open; spotlight_open = 0; mc_open=0; nc_open=0; prev_left = left; return; }
+        if (my < MENUBAR_H && mx >= W-160 && mx < W-80) { cc_open = !cc_open; if (cc_open) cc_anim=10; spotlight_open = 0; mc_open=0; nc_open=0; prev_left = left; return; }
         /* mission control click */
         if (mc_open) {
             /* workspace tabs */
@@ -1119,7 +1136,7 @@ void desktop_handle_mouse(void) {
                     current_workspace = wins[i].workspace;
                     wins[i].minimized = 0; wins[i].visible = 1;
                     desktop_focus(i);
-                    mc_open = 0;
+                    mc_open = 0; mc_anim = 0;
                     prev_left=left; return;
                 }
                 idx++;
@@ -1316,7 +1333,7 @@ void desktop_handle_key(int c) {
         return;
     }
     if (mc_open) {
-        if (c == 27) { mc_open = 0; return; }
+        if (c == 27) { mc_open = 0; mc_anim = 0; return; }
         if (c == '1') { current_workspace = 0; desktop_toast("Desk 1"); }
         if (c == '2') { current_workspace = 1; desktop_toast("Desk 2"); }
         if (c == '3') { current_workspace = 2; desktop_toast("Desk 3"); }
@@ -1342,7 +1359,7 @@ void desktop_handle_key(int c) {
     }
     if (c == KEY_F2) {
         spotlight_open = !spotlight_open;
-        if (spotlight_open) { spotlight_len = 0; spotlight_buf[0] = 0; cc_open = 0; menu_open = 0; mc_open=0; nc_open=0; }
+        if (spotlight_open) { spotlight_len = 0; spotlight_buf[0] = 0; spotlight_anim=10; cc_open = 0; menu_open = 0; mc_open=0; nc_open=0; }
         return;
     }
     if (c == KEY_F3) {
