@@ -3,6 +3,7 @@
 #include "pmm.h"
 #include "serial.h"
 #include "pit.h"
+#include "vm.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -178,12 +179,10 @@ static void schedule_internal(int preempt) {
     in_scheduler = 0;
 
     if (picked->cr3 && picked->cr3 != 0) {
-        extern void vm_set_cr3(uint64_t);
         uint64_t cur = 0;
         __asm__ volatile ("mov %%cr3, %0" : "=r"(cur));
         if (cur != picked->cr3) vm_set_cr3(picked->cr3);
     } else {
-        extern uint64_t vm_kernel_cr3(void);
         uint64_t kcr3 = vm_kernel_cr3();
         uint64_t cur = 0;
         __asm__ volatile ("mov %%cr3, %0" : "=r"(cur));
@@ -229,7 +228,6 @@ task_t *task_create(const char *name, task_fn_t fn, void *arg, uint64_t quantum,
     t->rflags = 0x202;
     t->stack_base = alloc_stack(&t->stack_size);
     if (!t->stack_base) { task_used[(int)(t - tasks)] = 0; return 0; }
-    extern uint64_t vm_create_address_space(void);
     t->cr3 = vm_create_address_space();
 
     uint64_t top = (uint64_t)t->stack_base + t->stack_size;
