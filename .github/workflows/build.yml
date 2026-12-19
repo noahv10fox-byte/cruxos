@@ -27,20 +27,9 @@ jobs:
           make clean > /tmp/clean.log 2>&1 || true
           make -j"$(nproc)" > /tmp/build.log 2>&1 && echo BUILD_OK || (echo "===BUILDLOG==="; cat /tmp/build.log; exit 1)
 
-      - name: Upload logs on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: cruxos-buildlog-${{ github.sha }}
-          path: |
-            /tmp/build.log
-            /tmp/clean.log
-            /tmp/install.log
-          if-no-files-found: warn
-
       - name: Smoke test (boot + perf + screenshots)
         run: |
-          python tools/qemu_test.py > /tmp/test.log 2>&1 || (echo "===FAILURES==="; grep -i "FAIL:" /tmp/test.log; echo "===TAIL==="; tail -40 /tmp/test.log; exit 1)
+          python tools/qemu_test.py > /tmp/test.log 2>&1 || (echo "===TESTLOG==="; cat /tmp/test.log; exit 1)
 
       - name: Upload perf results and screenshots
         if: always()
