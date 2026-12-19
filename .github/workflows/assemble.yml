@@ -3,11 +3,17 @@ on:
   push:
     paths:
       - '.parts/desktop.*'
+      - '.github/workflows/assemble.yml'
+  workflow_dispatch:
 jobs:
   assemble:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
       - name: Assemble desktop.c
         run: |
           cat .parts/desktop.0* > kernel/src/desktop.c
