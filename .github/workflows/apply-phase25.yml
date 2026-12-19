@@ -1,0 +1,27 @@
+name: apply phase 25
+
+on:
+  push:
+    paths:
+      - .github/workflows/apply-phase25.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply patches
+        run: |
+          git apply patches/phase25-01.patch
+          git apply patches/phase25-02.patch
+          rm -rf patches
+          rm .github/workflows/apply-phase25.yml
+          grep -n "CruxOS v0.29.0" kernel/src/desktop.c | head -2
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          git add -A
+          git commit -m "finish phase 25 desktop: workspaces, mission control, notifications"
+          git push
