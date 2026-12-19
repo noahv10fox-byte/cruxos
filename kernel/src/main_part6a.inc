@@ -20,7 +20,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.29.0\n");
+    serial_puts("CruxOS v0.30.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -39,6 +39,8 @@ void kmain(void) {
     rtc_init();
     ata_init();
     rng_init();
+    /* load persisted VFS from disk if available */
+    if (persist_load() == 0) serial_puts("persist: loaded\n");
     /* create /linux dir and hello binary in VFS */
     vfs_mkdir("/linux");
     {

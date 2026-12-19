@@ -1,6 +1,6 @@
 # CruxOS Design
 
-v0.29.0. Freestanding x86_64 OS, Limine boot, QEMU target.
+v0.30.0. Freestanding x86_64 OS, Limine boot, QEMU target.
 
 ## Arch
 - Kernel: C + asm, no libc. PMM, heap, IDT, PIT, scheduler, VFS, net (e1000).
@@ -12,6 +12,11 @@ v0.29.0. Freestanding x86_64 OS, Limine boot, QEMU target.
 - Shell command: `linux <path>` runs a static Linux ELF64 binary.
 - Test binary: user/linux_hello.c compiled with `cc -static -nostdlib` into build/linux_hello, placed at /linux/hello in ISO.
 - Busybox static musl downloaded in Makefile from busybox.net, placed at /linux/busybox.
+
+## Phase 26 additions
+- Persistence: VFS save/load to ATA disk via `disk save` / `disk load` (sectors 1..64, magic CRUXPSV1).
+- Showcase UX: Mission Control, notification center widgets (clock/FPS/RAM/disk), dock running indicators, clean boot on desk 0 with wallpaper 02-min-prompt.
+- Demo script: docs/demo.md.
 
 ## Phase 17 additions
 - Visual: dock magnification with easing and hover labels, window snapping (top maximize, left/right half), animated Crux dropdown menu, finer shadows/rounded corners, time-based render with fps counter, Activity shows fps + PMM/heap RAM, 16 embedded wallpapers (default 02-min-prompt), `wallpaper <n>` and `fps` commands.

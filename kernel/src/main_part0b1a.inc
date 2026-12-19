@@ -61,14 +61,16 @@ static void cmd_help(void) {
     outs("  fw <on|off|add allow|block <port>|list|clear> - firewall\n");
     outs("  useradd <name> - add user\n");
     outs("  login <name> - log in as user\n");
-    outs("  disk   - show ATA disk info\n");
+    outs("  disk        - show ATA disk info\n");
+    outs("  disk save   - save VFS to ATA disk\n");
+    outs("  disk load   - load VFS from ATA disk\n");
     outs("  halt   - power off\n");
 }
 
 static void cmd_about(void) {
-        outs("CruxOS v0.29.0\n");
+        outs("CruxOS v0.30.0\n");
      outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
-     outs("Phase 25: la mezcla perfecta - macOS look, Arch core.\n");
+     outs("Phase 26: persistencia real + showcase listo.\n");
 }
 
 static void cmd_clear(void) {

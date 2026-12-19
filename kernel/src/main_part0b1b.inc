@@ -63,18 +63,34 @@ static void cmd_fps(void) {
 }
 
 
-static void cmd_disk(void) {
-    if (!ata_present()) { outs("disk: no ATA drive detected\n"); return; }
-    char m[48]; ata_model(m);
-    outs("disk: ATA present, model: "); outs(m); outs("\n");
-    /* read sector 0 (MBR) signature check */
-    uint8_t buf[512];
-    if (ata_read_sector(0, buf) == 0) {
-        outs("disk: sector0 sig="); 
-        char hex[8]; int hi=0;
-        unsigned char b=buf[510]; hex[hi++]= (b>>4)<10?'0'+(b>>4):'a'+(b>>4)-10; hex[hi++]= (b&0xF)<10?'0'+(b&0xF):'a'+(b&0xF)-10; b=buf[511]; hex[hi++]= (b>>4)<10?'0'+(b>>4):'a'+(b>>4)-10; hex[hi++]= (b&0xF)<10?'0'+(b&0xF):'a'+(b&0xF)-10; hex[hi]=0;
-        outs(hex); outs("\n");
-    } else {
-        outs("disk: read sector 0 failed\n");
+static void cmd_disk(const char *arg) {
+    while (*arg == ' ') arg++;
+    if (*arg == 0 || strcmp(arg, "info") == 0) {
+        if (!ata_present()) { outs("disk: no ATA drive detected\n"); return; }
+        char m[48]; ata_model(m);
+        outs("disk: ATA present, model: "); outs(m); outs("\n");
+        uint8_t buf[512];
+        if (ata_read_sector(0, buf) == 0) {
+            outs("disk: sector0 sig=");
+            char hex[8]; int hi=0;
+            unsigned char b=buf[510]; hex[hi++]= (b>>4)<10?'0'+(b>>4):'a'+(b>>4)-10; hex[hi++]= (b&0xF)<10?'0'+(b&0xF):'a'+(b&0xF)-10; b=buf[511]; hex[hi++]= (b>>4)<10?'0'+(b>>4):'a'+(b>>4)-10; hex[hi++]= (b&0xF)<10?'0'+(b&0xF):'a'+(b&0xF)-10; hex[hi]=0;
+            outs(hex); outs("\n");
+        } else {
+            outs("disk: read sector 0 failed\n");
+        }
+        return;
     }
+    if (strcmp(arg, "save") == 0) {
+        int r = persist_save();
+        if (r == 0) outs("disk: saved VFS to disk\n");
+        else outs("disk: save failed (no disk or error)\n");
+        return;
+    }
+    if (strcmp(arg, "load") == 0) {
+        int r = persist_load();
+        if (r == 0) outs("disk: loaded VFS from disk\n");
+        else outs("disk: load failed (no disk or no saved image)\n");
+        return;
+    }
+    print_err("usage: disk [info|save|load]\n");
 }

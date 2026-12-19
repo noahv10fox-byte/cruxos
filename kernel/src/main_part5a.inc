@@ -31,7 +31,8 @@ static void process_line(void) {
     else if (strncmp(line, "echo ", 5) == 0) cmd_echo(line + 5);
     else if (strcmp(line, "echo") == 0) outs("\n");
     else if (strcmp(line, "mem") == 0) cmd_mem();
-    else if (strcmp(line, "disk") == 0) cmd_disk();
+    else if (strcmp(line, "disk") == 0) cmd_disk("");
+    else if (strncmp(line, "disk ", 5) == 0) cmd_disk(line + 5);
     else if (strcmp(line, "uname") == 0) cmd_uname();
     else if (strcmp(line, "whoami") == 0) cmd_whoami();
     else if (strcmp(line, "pwd") == 0) cmd_pwd();
