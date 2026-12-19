@@ -1,0 +1,11 @@
+CruxOS v0.36.0 performance results
+===================================
+boot: ok
+ticks_t1: None
+ticks_t2: None
+tick_rate_hz: None
+fps: None
+frame_ms: None
+input_latency_ms: None
+pit_rate_reported: None
+screenshots: []
