@@ -130,6 +130,6 @@ static void cmd_services(void) {
     }
 }
 
-static void cmd_uname(void) { outs("CruxOS 0.28.0 x86_64\n"); }
+static void cmd_uname(void) { outs("CruxOS 0.29.0 x86_64\n"); }
 static void cmd_whoami(void) { outs("root\n"); }
 static void cmd_pwd(void) { outs("/\n"); }
