@@ -11,6 +11,7 @@
 #include "pmm.h"
 #include "heap.h"
 #include "rtc.h"
+#include "ata.h"
 #include <stdint.h>
 #include <stddef.h>
 
@@ -316,7 +317,7 @@ static void draw_dock(void) {
         /* running indicator */
         int running = 0;
         int appid = (i==0)?0:(i==1)?1:(i==2)?2:(i==3)?5:(i==4)?-1:(i==5)?4:(i==6)?6:-1;
-        if (appid >= 0) for(int w=0;w<nwin;w++) if(wins[w].visible && !wins[w].minimized && wins[w].app==appid) running=1;
+        if (appid >= 0) for(int w=0;w<nwin;w++) if(wins[w].visible && wins[w].app==appid) running=1;
         if (i==4) running=0;
         if (i==5) running = shadow_get();
         if (running) { draw_circle(ix+26, dy+DOCK_H-8, 5, 0xef4444); draw_circle(ix+26, dy+DOCK_H-8, 2, 0xfca5a5); }
@@ -447,7 +448,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.29.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.30.0", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
@@ -1028,6 +1029,14 @@ void desktop_render(void) {
         nti=0; nv=total; if(nv==0) ntmp[nti++]='0'; while(nv>0){ntmp[nti++]='0'+(nv%10);nv/=10;} ntmp[nti]=0; for(int a=0,b=nti-1;a<b;a++,b--){char z=ntmp[a];ntmp[a]=ntmp[b];ntmp[b]=z;} for(int k=0;ntmp[k]&&ri<31;k++) rbuf[ri++]=ntmp[k];
         const char *suf=" KiB"; while(*suf && ri<36) rbuf[ri++]=*suf++; rbuf[ri]=0;
         vga_draw_text(px+24, ty+12, rbuf, C_TEXT(), 1);
+        ty += 56;
+        /* Disk widget */
+        fill_round_rect_i(px+12, ty, pw-24, 44, 10, desktop_theme ? 0xf1f5f9 : 0x334155);
+        char dbuf[40]; int di=0; const char *dp = "Disk: "; while(*dp) dbuf[di++]=*dp++;
+        if (ata_present()) { char mm[48]; ata_model(mm); int mi=0; while(mm[mi] && di<38) dbuf[di++]=mm[mi++]; }
+        else { const char *nd="no drive"; while(*nd && di<38) dbuf[di++]=*nd++; }
+        dbuf[di]=0;
+        vga_draw_text(px+24, ty+12, dbuf, C_TEXT(), 1);
         ty += 56;
         /* recent toast */
         if (toast_dur > 0) {
