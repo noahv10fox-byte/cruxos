@@ -68,6 +68,7 @@ static volatile struct limine_module_request module_request = {
 #include "rtc.h"
 #include "rng.h"
 #include "init.h"
+#include "ata.h"
 
 static int strcmp(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
