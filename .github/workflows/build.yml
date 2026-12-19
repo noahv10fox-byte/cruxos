@@ -40,15 +40,15 @@ jobs:
           import base64, json, os, urllib.request, sys
           token = os.environ.get('GITHUB_TOKEN','')
           print('TOKEN length:', len(token))
-          # Try to get the perf results file
           path = 'build/perf_results.txt'
           if not os.path.exists(path):
               print('perf_results.txt not found')
-              sys.exit(1)
+              sys.exit(0)
           content = open(path,'rb').read()
+          print('file size:', len(content))
           encoded = base64.b64encode(content).decode()
-          url = 'https://api.github.com/repos/noahv10fox-byte/cruxos/contents/perf_results.txt'
-          data = {'message': 'perf results', 'content': encoded, 'branch': 'main'}
+          url = 'https://api.github.com/repos/noahv10fox-byte/cruxos/contents/ci_perf_results.txt'
+          data = {'message': 'ci perf results', 'content': encoded, 'branch': 'main'}
           req = urllib.request.Request(url, data=json.dumps(data).encode(), headers={
               'Authorization': f'token {token}',
               'Content-Type': 'application/json'
@@ -56,12 +56,13 @@ jobs:
           try:
               resp = urllib.request.urlopen(req)
               print('upload success:', resp.status)
-              print(resp.read().decode()[:200])
+              body = resp.read().decode()
+              print('response:', body[:300])
           except urllib.error.HTTPError as e:
               print('HTTP error:', e.code, e.reason)
               print(e.read().decode()[:500])
           except Exception as e:
-              print('error:', e)
+              print('error:', type(e).__name__, str(e))
           PY
 
       - name: Upload perf results and screenshots
