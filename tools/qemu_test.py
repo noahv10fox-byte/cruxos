@@ -99,7 +99,7 @@ except Exception: qemu.kill()
 out = b"".join(chunks)
 text = out.decode("utf-8", errors="ignore")
 # basic checks
-needed = ["CruxOS v0.34.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps", "perf:", "frame:", "heap used/total:", "LINUX_HELLO_OK", "crux packages:", "aes: self-test OK", "disk:"]
+needed = ["CruxOS v0.35.0", "crux>", "help", "mem", "ticks", "traceroute", "ports", "fps", "perf:", "frame:", "heap used/total:", "LINUX_HELLO_OK", "crux packages:", "aes: self-test OK", "disk:"]
 for n in needed:
     if n.lower() not in text.lower():
         print("MISSING:", n)

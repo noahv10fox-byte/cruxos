@@ -71,11 +71,13 @@ static void cmd_perf(void) {
     outs("  fps: ");
     { int f=desktop_fps(); char t[16]; int i=0; int x=f; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); }
     outs("\n  frame: ");
-    { int ft=desktop_frame_ticks()*10; char t[16]; int i=0; int x=ft; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" ms"); }
+    { int ft=desktop_frame_ticks()*1; char t[16]; int i=0; int x=ft; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" ms"); }
     outs("\n  input latency: ");
-    { int il=desktop_input_latency_ticks()*10; char t[16]; int i=0; int x=il; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" ms"); }
+    { int il=desktop_input_latency_ticks()*1; char t[16]; int i=0; int x=il; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" ms"); }
     outs("\n  ticks: ");
     { uint64_t tk=pit_ticks(); char t[24]; int i=0; uint64_t x=tk; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); }
+    outs("\n  pit rate: ");
+    { extern uint32_t pit_hz(void); uint32_t hz=pit_hz(); char t[16]; int i=0; uint32_t x=hz; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" Hz"); }
     outs("\n");
     /* mem */
     outs("  pmm total/used/free: ");
@@ -112,7 +114,7 @@ static void cmd_bench(void) {
     char t[24]; int i=0; uint64_t x=dt; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
     outs(" ticks (");
     /* ms */
-    uint64_t ms = dt*10;
+    uint64_t ms = dt*1;
     i=0; x=ms; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+(x%10);x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
     outs(" ms)\n");
     cmd_perf();

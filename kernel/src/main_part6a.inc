@@ -20,7 +20,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.34.0\n");
+    serial_puts("CruxOS v0.35.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -59,7 +59,7 @@ void kmain(void) {
     for (int i = 1; i < 16; i++) pic_set_mask(i);
     idt_init();
     __asm__ volatile ("sti");
-    pit_init(100);
+    pit_init(1000);
     syscall_init();
     linux_syscall_init();
     net_init();

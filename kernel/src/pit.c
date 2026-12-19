@@ -20,6 +20,8 @@ void pit_init(uint32_t hz) {
 
 uint64_t pit_ticks(void) { return ticks; }
 
+uint32_t pit_hz(void) { return hz_value; }
+
 void pit_on_tick(void) {
     ticks++;
     pic_eoi(0);

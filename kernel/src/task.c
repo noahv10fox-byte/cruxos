@@ -104,7 +104,7 @@ static void task_counter_b(void *arg) {
     for (;;) {
         counter_b++;
         uint64_t t = pit_ticks();
-        if (t - last >= 200) {
+        if (t - last >= 2000) {
             last = t;
             serial_puts("[task:b] ticks=");
             char tmp[32]; int ti=0; uint64_t v=t; if(v==0) tmp[ti++]='0';

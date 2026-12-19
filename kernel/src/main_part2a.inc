@@ -47,7 +47,7 @@ static void cmd_udp(const char *arg) {
     outs("udp: sent "); print_u64(tlen); outs(" bytes to "); outs(ipbuf); outs("\n");
 
     char rxbuf[512];
-    int n = net_udp_recv(1234, rxbuf, sizeof(rxbuf) - 1, 100);
+    int n = net_udp_recv(1234, rxbuf, sizeof(rxbuf) - 1, 1000);
     if (n >= 0) {
         rxbuf[n] = '\0';
         outs("udp: reply: "); outs(rxbuf); outs("\n");
