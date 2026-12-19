@@ -448,7 +448,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.30.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.31.0", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
