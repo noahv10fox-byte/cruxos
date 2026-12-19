@@ -1,0 +1,22 @@
+name: Assemble desktop chunks
+on:
+  push:
+    paths:
+      - '.parts/desktop.*'
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble desktop.c
+        run: |
+          cat .parts/desktop.0* > kernel/src/desktop.c
+          rm -f .parts/desktop.*
+      - name: Commit assembled desktop.c
+        run: |
+          git config user.name 'Ciberespai Team'
+          git config user.email 'noahv10fox@gmail.com'
+          git add kernel/src/desktop.c
+          git add -A .parts/
+          git commit -m "assemble desktop.c from chunks" || echo "nothing to commit"
+          git push
