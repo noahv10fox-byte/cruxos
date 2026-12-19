@@ -68,7 +68,7 @@ static void cmd_help(void) {
 }
 
 static void cmd_about(void) {
-        outs("CruxOS v0.32.0\n");
+        outs("CruxOS v0.33.0\n");
      outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
      outs("Phase 26: persistencia real + showcase listo.\n");
 }
