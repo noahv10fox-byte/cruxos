@@ -70,7 +70,7 @@ static void cmd_help(void) {
 }
 
 static void cmd_about(void) {
-        outs("CruxOS v0.35.0\n");
+        outs("CruxOS v0.36.0\n");
      outs("Freestanding x86_64 kernel, Limine boot, QEMU.\n");
      outs("Phase 30: real performance and stability, measured inside the OS.\n");
 }
