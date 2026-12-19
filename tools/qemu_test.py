@@ -85,6 +85,7 @@ def main():
         ser.sendall(b'\r')
         time.sleep(0.8)
 
+    debug = []
     # boot
     print('[qemu_test] waiting for boot...')
     buf = ''
@@ -98,19 +99,19 @@ def main():
         time.sleep(0.2)
     if not booted:
         print('[qemu_test] boot prompt not seen')
-        print('BOOTBUF:', repr(buf[-2000:]))
+        debug.append('BOOT FAIL: ' + repr(buf[-500:]))
         qmp_screendump(qmp, os.path.join(SCREEN_DIR, 'boot_fail.png'))
         proc.terminate(); sys.exit(1)
-    print('[qemu_test] booted, buf len:', len(buf))
-    print('BOOT TAIL:', repr(buf[-300:]))
+    print('[qemu_test] booted')
+    debug.append('BOOT OK, buf len=' + str(len(buf)))
+    debug.append('BOOT TAIL: ' + repr(buf[-200:]))
 
     # tick rate
     print('[qemu_test] measuring tick rate...')
-    buf_before = len(buf)
     ser_send('ticks')
     resp = ser_read(2.0)
     buf += resp
-    print('TICKS RESP:', repr(resp[:200]))
+    debug.append('TICKS1: ' + repr(resp[:200]))
     m = None
     for m in re.finditer(r'ticks=(\d+)', buf): pass
     t1 = int(m.group(1)) if m else None
@@ -119,20 +120,20 @@ def main():
     ser_send('ticks')
     resp = ser_read(2.0)
     buf += resp
-    print('TICKS RESP2:', repr(resp[:200]))
+    debug.append('TICKS2: ' + repr(resp[:200]))
     m = None
     for m in re.finditer(r'ticks=(\d+)', buf): pass
     t2 = int(m.group(1)) if m else None
     wall2 = time.time()
     tick_rate = (t2-t1)/(wall2-wall1) if (t1 is not None and t2 is not None and t2>=t1 and wall2>wall1) else None
-    print(f'[qemu_test] ticks t1={t1} t2={t2} rate={tick_rate}')
+    debug.append(f't1={t1} t2={t2} rate={tick_rate}')
 
     # bench
     print('[qemu_test] bench...')
     ser_send('bench')
     resp = ser_read(5.0)
     buf += resp
-    print('BENCH RESP:', repr(resp[:300]))
+    debug.append('BENCH: ' + repr(resp[:300]))
     time.sleep(2.0)
     buf += ser_read(2.0)
 
@@ -141,7 +142,7 @@ def main():
     ser_send('perf')
     resp = ser_read(2.0)
     buf += resp
-    print('PERF RESP:', repr(resp[:500]))
+    debug.append('PERF: ' + repr(resp[:500]))
 
     def parse_last_perf(text):
         res = {}
@@ -157,14 +158,14 @@ def main():
         return res
 
     perf = parse_last_perf(buf)
-    print(f'[qemu_test] perf: {perf}')
+    debug.append(f'perf={perf}')
 
     # screenshots
     print('[qemu_test] screenshots...')
     ss_ok = []
     try:
         r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '01-desktop.png'))
-        print('ss1 result:', r[:100])
+        debug.append('SS1: ' + repr(r[:100]))
         if os.path.exists(os.path.join(SCREEN_DIR, '01-desktop.png')):
             ss_ok.append('01-desktop.png')
         def sk(k):
@@ -174,7 +175,7 @@ def main():
         for ch in 'terminal': sk(ch)
         time.sleep(0.2); sk('ret'); time.sleep(1.2)
         r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '02-terminal.png'))
-        print('ss2 result:', r[:100])
+        debug.append('SS2: ' + repr(r[:100]))
         if os.path.exists(os.path.join(SCREEN_DIR, '02-terminal.png')):
             ss_ok.append('02-terminal.png')
         sk('f2'); time.sleep(0.4)
@@ -182,12 +183,12 @@ def main():
         for ch in 'files': sk(ch)
         time.sleep(0.2); sk('ret'); time.sleep(1.2)
         r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '03-files.png'))
-        print('ss3 result:', r[:100])
+        debug.append('SS3: ' + repr(r[:100]))
         if os.path.exists(os.path.join(SCREEN_DIR, '03-files.png')):
             ss_ok.append('03-files.png')
         sk('f3'); time.sleep(1.0)
         r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '04-mission-control.png'))
-        print('ss4 result:', r[:100])
+        debug.append('SS4: ' + repr(r[:100]))
         if os.path.exists(os.path.join(SCREEN_DIR, '04-mission-control.png')):
             ss_ok.append('04-mission-control.png')
         sk('esc'); time.sleep(0.3)
@@ -195,15 +196,15 @@ def main():
             {"type": "qcode", "data": "ctrl"}, {"type": "qcode", "data": "right"}]}})
         time.sleep(1.0)
         r = qmp_screendump(qmp, os.path.join(SCREEN_DIR, '05-desktop-switch.png'))
-        print('ss5 result:', r[:100])
+        debug.append('SS5: ' + repr(r[:100]))
         if os.path.exists(os.path.join(SCREEN_DIR, '05-desktop-switch.png')):
             ss_ok.append('05-desktop-switch.png')
         qmp_cmd(qmp, {"execute": "send-key", "arguments": {"keys": [
             {"type": "qcode", "data": "ctrl"}, {"type": "qcode", "data": "left"}]}})
         time.sleep(0.3)
     except Exception as e:
-        print(f'[qemu_test] screenshot error: {e}')
-    print('screenshots taken:', ss_ok)
+        debug.append('SS ERROR: ' + str(e))
+    debug.append('screenshots: ' + str(ss_ok))
 
     fps = perf.get('fps')
     frame_ms = perf.get('frame_ms')
@@ -223,7 +224,8 @@ def main():
         f'pit_rate_reported: {pit_rate}',
         f'screenshots: {ss_ok}',
         '',
-    ]
+        '=== DEBUG ===',
+    ] + debug
     report = '\n'.join(lines)
     with open(RESULTS, 'w') as f: f.write(report)
     print('===PERF_REPORT===')
