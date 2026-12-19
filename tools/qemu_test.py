@@ -4,6 +4,7 @@ import os, sys, socket, time, json, subprocess, re
 ISO = sys.argv[1] if len(sys.argv) > 1 else 'cruxos.iso'
 QMP_SOCK = '/tmp/cruxos_qemu_monitor.sock'
 SER_SOCK = '/tmp/cruxos_ser.sock'
+SCREEN_DIR = 'build/screenshots'
 
 def wait_for(path, timeout=20):
     deadline = time.time() + timeout
@@ -12,9 +13,28 @@ def wait_for(path, timeout=20):
         time.sleep(0.2)
     return False
 
+def qmp_cmd(sock, cmd):
+    try:
+        sock.sendall((json.dumps(cmd) + '\n').encode())
+        time.sleep(0.15)
+        data = b''
+        while True:
+            try:
+                chunk = sock.recv(4096)
+                if not chunk: break
+                data += chunk
+            except BlockingIOError: break
+            except Exception: break
+        return data.decode(errors='ignore')
+    except Exception: return ''
+
+def qmp_screendump(sock, path):
+    qmp_cmd(sock, {"execute": "screendump", "arguments": {"filename": path}})
+    time.sleep(0.5)
+
 def main():
+    os.makedirs(SCREEN_DIR, exist_ok=True)
     os.makedirs('build', exist_ok=True)
-    os.makedirs('build/screenshots', exist_ok=True)
     for p in [QMP_SOCK, SER_SOCK]:
         try: os.unlink(p)
         except: pass
@@ -37,7 +57,7 @@ def main():
     time.sleep(0.3)
     try: qmp.recv(4096)
     except: pass
-    qmp.sendall(b'{"execute":"qmp_capabilities"}\n')
+    qmp_cmd(qmp, {"execute": "qmp_capabilities"})
     time.sleep(0.2)
 
     ser = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -68,60 +88,22 @@ def main():
         proc.terminate(); sys.exit(1)
     print('[qemu_test] booted OK')
 
-    # tick rate
-    for ch in 'ticks': ser.sendall(ch.encode()); time.sleep(0.02)
-    ser.sendall(b'\n'); time.sleep(0.5); buf += ser_read()
-    m = None
-    for m in re.finditer(r'ticks=(\d+)', buf): pass
-    t1 = int(m.group(1)) if m else None
-    wall1 = time.time()
-    time.sleep(2.0)
-    for ch in 'ticks': ser.sendall(ch.encode()); time.sleep(0.02)
-    ser.sendall(b'\n'); time.sleep(0.5); buf += ser_read()
-    m = None
-    for m in re.finditer(r'ticks=(\d+)', buf): pass
-    t2 = int(m.group(1)) if m else None
-    wall2 = time.time()
-    tick_rate = (t2-t1)/(wall2-wall1) if (t1 is not None and t2 is not None and t2>=t1 and wall2>wall1) else None
-    print(f'[qemu_test] tick_rate={tick_rate}')
+    # screenshot desktop
+    print('[qemu_test] screenshot 01-desktop...')
+    qmp_screendump(qmp, os.path.join(SCREEN_DIR, '01-desktop.png'))
+    print('[qemu_test] screenshot done')
 
-    # bench
-    for ch in 'bench': ser.sendall(ch.encode()); time.sleep(0.02)
-    ser.sendall(b'\n')
-    bench_done = False
-    bd = time.time() + 10
-    while time.time() < bd:
-        time.sleep(0.5)
-        buf += ser_read()
-        if 'ms)' in buf or 'perf:' in buf:
-            bench_done = True
-            break
-    print(f'[qemu_test] bench_done={bench_done}')
-
-    # Wait for fps window
-    time.sleep(1.5)
-
-    # perf
-    print('[qemu_test] trying perf...')
-    for ch in 'perf': ser.sendall(ch.encode()); time.sleep(0.02)
-    ser.sendall(b'\n')
-    time.sleep(1.0)
-    buf += ser_read()
-    print('--- perf output ---')
-    blocks = buf.split('perf:')
-    if len(blocks) >= 2:
-        print(blocks[-1][:800])
-    else:
-        print('no perf: found')
-        print(buf[-500:])
-
-    # Parse fps
-    fps = None
-    blocks = buf.split('perf:')
-    if len(blocks) >= 2:
-        mm = re.search(r'fps:\s*(\d+)', blocks[-1])
-        if mm: fps = int(mm.group(1))
-    print(f'[qemu_test] parsed fps={fps}')
+    # spotlight terminal
+    print('[qemu_test] opening terminal via spotlight...')
+    def send_key(k):
+        qmp_cmd(qmp, {"execute": "send-key", "arguments": {"keys": [{"type": "qcode", "data": k}]}})
+        time.sleep(0.2)
+    send_key('f2'); time.sleep(0.4)
+    for ch in 'terminal': send_key(ch)
+    time.sleep(0.2); send_key('ret'); time.sleep(1.2)
+    print('[qemu_test] screenshot 02-terminal...')
+    qmp_screendump(qmp, os.path.join(SCREEN_DIR, '02-terminal.png'))
+    print('[qemu_test] done')
 
     proc.terminate()
     try: proc.wait(timeout=5)
