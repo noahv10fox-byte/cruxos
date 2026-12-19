@@ -20,7 +20,7 @@ void kmain(void) {
     }
 
     serial_init();
-    serial_puts("CruxOS v0.28.0\n");
+    serial_puts("CruxOS v0.29.0\n");
     serial_puts("hhdm=");
     {
         char hx[19]; int i=0; hx[i++]='0'; hx[i++]='x';
@@ -37,6 +37,7 @@ void kmain(void) {
     vm_init();
     vfs_init();
     rtc_init();
+    ata_init();
     rng_init();
     /* create /linux dir and hello binary in VFS */
     vfs_mkdir("/linux");
