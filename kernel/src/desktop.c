@@ -1,1 +1,1 @@
-/* placeholder - will be replaced */
+#include "desktop.h"
