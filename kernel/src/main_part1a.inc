@@ -113,3 +113,19 @@ static void cmd_cat(const char *arg) {
         outs(buf);
     }
 }
+
+
+static void cmd_services(void) {
+    int n = init_service_count();
+    outs("services: ");
+    char tmp[8]; int ti=0; if (n==0) tmp[ti++]='0'; int v=n; while (v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
+    outs(tmp); outs("\n");
+    for (int i=0;i<n;i++) {
+        service_t *sv = init_service_at(i);
+        if (!sv) continue;
+        outs("  "); outs(sv->name); outs("  stage="); outs(init_stage_name(sv->stage)); outs("  state=");
+        switch (sv->state){case SVC_RUNNING: outs("running");break;case SVC_FAILED: outs("failed");break;default: outs("stopped");break;}
+        outs("  restarts="); ti=0; v=sv->restarts; if(v==0) tmp[ti++]='0'; while(v>0){tmp[ti++]='0'+(v%10);v/=10;} tmp[ti]='\0'; for(int a=0,b=ti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;}
+        outs(tmp); outs("\n");
+    }
+}
