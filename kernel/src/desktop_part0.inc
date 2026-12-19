@@ -34,6 +34,7 @@ static int menu_anim = 0;
 static int ctx_open = 0;
 static int ctx_x = 0, ctx_y = 0;
 static int alttab_open = 0;
+static int alttab_sel = 0;
 static int sw_overlay_frames = 0;
 static int sw_overlay_sel = 0;
 /* spotlight search */
@@ -151,3 +152,4 @@ static void draw_circle(int cx,int cy,int rad,uint32_t c){
         }
     }
 }
+
