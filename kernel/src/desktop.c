@@ -452,7 +452,7 @@ static void draw_window(Window *wn) {
             }
         }
     } else if (wn->app == 1) {
-        vga_draw_text(cx, cy, "CruxOS v0.33.0", C_TEXT(), 2);
+        vga_draw_text(cx, cy, "CruxOS v0.33.1", C_TEXT(), 2);
         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
@@ -548,7 +548,7 @@ static void draw_window(Window *wn) {
             vga_draw_text(cx, row, "..", C_MUTED(), 1);
             row += 16;
         }
-        for (struct vfs_node *c = files_dir ? files_dir->child : 0; c && row + 14 < wy + wh - 10; c = c->next) {
+        for (struct vfs_node *c = files_dir ? files_dir->child : 0; c && row + 14 < cy + 180; c = c->next) {
             char label[40]; int li = 0;
             if (c->type == 1) {
                 const char *nm = c->name; while (*nm && li < 30) label[li++] = *nm++;
@@ -562,7 +562,7 @@ static void draw_window(Window *wn) {
             row += 16;
         }
         /* preview */
-        int py = cy + 120;
+        int py = cy + 180;
         if (py + 16 < wy + wh - 10) {
             vga_draw_text(cx, py, "Preview:", C_MUTED(), 1);
             py += 16;
@@ -778,7 +778,7 @@ void desktop_init(void) {
     new_window("About CruxOS", 360, 140, 320, 240, 1);
     new_window("Activity", 220, 160, 340, 260, 2);
     new_window("Sombra", 160, 200, 340, 260, 4);
-    new_window("Files", 260, 120, 420, 320, 5);
+    new_window("Files", 260, 120, 440, 440, 5);
     new_window("Browser", 140, 100, 560, 380, 6);
     new_window("Settings", 280, 150, 400, 320, 7);
     new_window("Music", 200, 180, 420, 300, 8);
@@ -1218,49 +1218,49 @@ void desktop_handle_mouse(void) {
                     else { wn->x=wn->ox; wn->y=wn->oy; wn->w=wn->ow; wn->h=wn->oh; wn->maximized=0; }
                     prev_left=left; return;
                 }
-                if (wn->app == 5 && my >= wn->y + TITLE_H) {
-                    int base_y = wn->y + TITLE_H + 10 + 32;
-                    int idx = (my - base_y) / 16;
-                    if (idx >= 0) {
-                        if (files_dir && files_dir != vfs_root() && idx == 0) {
-                            files_dir = files_dir->parent ? files_dir->parent : vfs_root();
-                            files_sel = 0;
-                            files_content[0] = 0;
-                        } else {
-                            int off = (files_dir && files_dir != vfs_root()) ? 1 : 0;
-                            int i = idx - off;
-                            if (i >= 0) {
-                                struct vfs_node *c = files_dir ? files_dir->child : 0;
-                                while (c && i > 0) { c = c->next; i--; }
-                                if (c) {
-                                    if (c->type == 1) {
-                                        files_dir = c;
-                                        files_sel = 0;
-                                        files_content[0] = 0;
-                                    } else {
-                                        files_sel = c;
-                                        size_t p = 0;
-                                        int bi = 0;
-                                        files_content[0] = 0;
-                                        for (;;) {
-                                            char tmp[128];
-                                            size_t pp = p;
-                                            int rr = vfs_file_read(c, tmp, 127, &pp);
-                                            if (rr <= 0) break;
-                                            tmp[rr] = 0;
-                                            for (int k = 0; k < rr && bi < 511; k++) files_content[bi++] = tmp[k];
-                                            p = pp;
+                wn->dragging = 1; wn->dox = mx - wn->x; wn->doy = my - wn->y;
+            } else {
+                if (wn->app == 5) {
+                        int base_y = wn->y + TITLE_H + 10 + 32;
+                        int idx = (my - base_y) / 16;
+                        if (idx >= 0) {
+                            if (files_dir && files_dir != vfs_root() && idx == 0) {
+                                files_dir = files_dir->parent ? files_dir->parent : vfs_root();
+                                files_sel = 0;
+                                files_content[0] = 0;
+                            } else {
+                                int off = (files_dir && files_dir != vfs_root()) ? 1 : 0;
+                                int i = idx - off;
+                                if (i >= 0) {
+                                    struct vfs_node *c = files_dir ? files_dir->child : 0;
+                                    while (c && i > 0) { c = c->next; i--; }
+                                    if (c) {
+                                        if (c->type == 1) {
+                                            files_dir = c;
+                                            files_sel = 0;
+                                            files_content[0] = 0;
+                                        } else {
+                                            files_sel = c;
+                                            size_t p = 0;
+                                            int bi = 0;
+                                            files_content[0] = 0;
+                                            for (;;) {
+                                                char tmp[128];
+                                                size_t pp = p;
+                                                int rr = vfs_file_read(c, tmp, 127, &pp);
+                                                if (rr <= 0) break;
+                                                tmp[rr] = 0;
+                                                for (int k = 0; k < rr && bi < 511; k++) files_content[bi++] = tmp[k];
+                                                p = pp;
+                                            }
+                                            files_content[bi] = 0;
                                         }
-                                        files_content[bi] = 0;
                                     }
                                 }
                             }
                         }
+                        prev_left = left; return;
                     }
-                    prev_left = left; return;
-                }
-                wn->dragging = 1; wn->dox = mx - wn->x; wn->doy = my - wn->y;
-            } else {
                 int onR = (mx >= wn->x + wn->w - 8) && (mx < wn->x + wn->w + 4) && (my >= wn->y + 4) && (my < wn->y + wn->h - 4);
                 int onB = (my >= wn->y + wn->h - 8) && (my < wn->y + wn->h + 4) && (mx >= wn->x + 4) && (mx < wn->x + wn->w - 4);
                 int onC = (mx >= wn->x + wn->w - 10) && (my >= wn->y + wn->h - 10);
