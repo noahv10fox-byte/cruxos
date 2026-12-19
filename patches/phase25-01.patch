@@ -1,0 +1,193 @@
+diff --git a/kernel/src/desktop.c b/kernel/src/desktop.c
+index 9adf2d2..8507ee1 100644
+--- a/kernel/src/desktop.c
++++ b/kernel/src/desktop.c
+@@ -45,10 +45,16 @@ static int spotlight_open = 0;
+ static char spotlight_buf[64];
+ static int spotlight_len = 0;
+ /* control center */
+ static int cc_open = 0;
+ static int cc_anim = 0;
++/* phase 25: workspaces + mission control + notification center */
++static int current_workspace = 0;
++#define WORKSPACE_COUNT 4
++static int mc_open = 0;        /* mission control overlay */
++static int nc_open = 0;        /* notification center */
++static int nc_anim = 0;
+ 
+ typedef struct {
+     int x, y, w, h;
+     int ox, oy, ow, oh; /* restore rect */
+     char title[32];
+@@ -62,10 +68,11 @@ typedef struct {
+     int close_anim;  /* >0 closing */
+     int min_anim;    /* >0 minimizing to dock */
+     int restore_anim;/* >0 restoring from dock */
+     int dox, doy;
+     int app; /* 0 term, 1 about, 2 activity, 4 sombra */
++    int workspace; /* phase 25: virtual desktop index */
+ } Window;
+ 
+ static Window wins[MAXW];
+ static int nwin = 0;
+ static char term_grid[TROWS][TCOLS];
+@@ -240,10 +247,16 @@ static void draw_menubar(void) {
+     int hh = rt.hour; tbuf[ti++] = '0' + (hh/10); tbuf[ti++] = '0' + (hh%10);
+     tbuf[ti++] = ':';
+     int mm = rt.minute; tbuf[ti++] = '0' + (mm/10); tbuf[ti++] = '0' + (mm%10);
+     tbuf[ti] = 0;
+     vga_draw_text(W - 150, 6, tbuf, C_MENUTXT(), 1);
++    /* phase 25: workspace indicator */
++    char wbuf[16]; int wi=0; const char *wp="Desk "; while(*wp) wbuf[wi++]=*wp++; wbuf[wi++]='1'+current_workspace; wbuf[wi]=0;
++    vga_draw_text(W-320, 6, wbuf, C_MUTED(), 1);
++    /* phase 25: mission control + notification center triggers */
++    vga_draw_text(W-280, 6, "MC", C_MUTED(), 1);
++    vga_draw_text(W-255, 6, "NC", C_MUTED(), 1);
+     /* status dot */
+     draw_circle(W-90, 14, 4, 0x22c55e);
+ }
+ 
+ static void draw_dock(void) {
+@@ -432,11 +445,11 @@ static void draw_window(Window *wn) {
+                     vga_draw_text(cx+cc*8, cy+rrow*16, s, desktop_theme?0x111827:0x86efac, 1);
+                 }
+             }
+         }
+     } else if (wn->app == 1) {
+-        vga_draw_text(cx, cy, "CruxOS v0.28.0", C_TEXT(), 2);
++        vga_draw_text(cx, cy, "CruxOS v0.29.0", C_TEXT(), 2);
+         vga_draw_text(cx, cy+44, "A small x86_64 OS.", C_MUTED(), 1);
+         vga_draw_text(cx, cy+66, "Clean. Fast. Low RAM.", C_MUTED(), 1);
+         vga_draw_text(cx, cy+96, "Made by Ciberespai Team", C_ACCENT(), 1);
+     } else if (wn->app == 2) {
+         vga_draw_text(cx, cy, "Activity", C_TEXT(), 1);
+@@ -715,18 +728,20 @@ static int new_window(const char *title, int x, int y, int w, int h, int app) {
+     wn->ox=x; wn->oy=y; wn->ow=w; wn->oh=h;
+     int i=0; while (title[i] && i<31) { wn->title[i]=title[i]; i++; } wn->title[i]=0;
+     wn->visible=1; wn->minimized=0; wn->maximized=0;
+     wn->focused=0; wn->dragging=0; wn->resizing=0;
+     wn->open_anim=10; wn->close_anim=0; wn->min_anim=0; wn->restore_anim=0; wn->dox=0; wn->doy=0; wn->app=app;
++    wn->workspace = current_workspace;
+     return nwin++;
+ }
+ 
+ static int cascade_slot = 0;
+ void desktop_focus(int idx);
+ static void desktop_open_app(int app, const char *label){
+     for(int j=0;j<nwin;j++){
+         if (wins[j].app == app){
++            current_workspace = wins[j].workspace;
+             if (!wins[j].visible) {
+                 /* cascade position on first open */
+                 int base_x = 120 + (cascade_slot % 6) * 28;
+                 int base_y = 90 + (cascade_slot % 6) * 28;
+                 if (base_x + wins[j].w > W - 20) base_x = 80;
+@@ -812,10 +827,11 @@ void desktop_render(void) {
+     draw_wallpaper();
+     draw_menubar();
+     /* z-order: draw minimized-to-dock? no */
+     for (int i=0;i<nwin;i++) {
+         if (!wins[i].visible || wins[i].minimized) continue;
++        if (wins[i].workspace != current_workspace) continue;
+         draw_window(&wins[i]);
+     }
+     draw_dock();
+     draw_menu();
+     draw_context();
+@@ -933,10 +949,96 @@ void desktop_render(void) {
+         /* Focus / notifications (decorative) */
+         vga_draw_text(px + 16, ty + 4, "Do Not Disturb", C_MUTED(), 1);
+         vga_draw_text(px + pw - 60, ty + 4, "Off", C_MUTED(), 1);
+     }
+ 
++    /* phase 25: mission control overlay */
++    if (mc_open) {
++        /* dim */
++        for (int y=0;y<H;y++) for (int x=0;x<W;x++) {
++            uint32_t c = vga_get_px(x,y);
++            int r=((c>>16)&0xFF)*5/10, g=((c>>8)&0xFF)*5/10, b=(c&0xFF)*5/10;
++            vga_put_px(x,y,((uint32_t)r<<16)|((uint32_t)g<<8)|(uint32_t)b);
++        }
++        vga_draw_text(W/2-80, 16, "Mission Control", C_TEXT(), 2);
++        /* workspace tabs */
++        for (int ws=0; ws<WORKSPACE_COUNT; ws++) {
++            int tx = W/2 - (WORKSPACE_COUNT*70)/2 + ws*70;
++            int ty = 48;
++            uint32_t col = (ws==current_workspace) ? C_ACCENT() : (desktop_theme?0xd1d5db:0x334155);
++            fill_round_rect_i(tx, ty, 60, 24, 8, col);
++            char lb[8]; lb[0]='D'; lb[1]='e'; lb[2]='s'; lb[3]='k'; lb[4]=' '; lb[5]='1'+ws; lb[6]=0;
++            vga_draw_text(tx+8, ty+4, lb, desktop_theme?0xffffff:0xf5f5f7, 1);
++        }
++        /* windows */
++        int cols = 4;
++        int cw = (W - 80) / cols;
++        int ch = 140;
++        int idx = 0;
++        for (int i=0;i<nwin;i++) {
++            if (!wins[i].visible) continue;
++            int col = idx % cols;
++            int row = idx / cols;
++            int bx = 40 + col*cw;
++            int by = 90 + row*(ch+20);
++            if (by + ch > H - 20) continue;
++            draw_shadow(bx+4, by+4, cw-16, ch, 8);
++            fill_round_rect_i(bx+4, by+4, cw-16, ch, 8, desktop_theme?0xffffff:0x1f2937);
++            /* mini title bar */
++            fill_round_rect_i(bx+4, by+4, cw-16, 22, 8, wins[i].workspace==current_workspace ? C_TITLEACT() : C_TITLE());
++            vga_fill_rect(bx+4, by+4+14, cw-16, 8, wins[i].workspace==current_workspace ? C_TITLEACT() : C_TITLE());
++            vga_draw_text(bx+12, by+8, wins[i].title, C_TEXT(), 1);
++            char wsl[8]; wsl[0]='D'; wsl[1]='e'; wsl[2]='s'; wsl[3]='k'; wsl[4]=' '; wsl[5]='1'+wins[i].workspace; wsl[6]=0;
++            vga_draw_text(bx+12, by+32, wsl, C_MUTED(), 1);
++            idx++;
++        }
++        vga_draw_text(W/2-140, H-24, "Click a window. Esc to close.", C_MUTED(), 1);
++    }
++
++    /* phase 25: notification center panel */
++    if (nc_open) {
++        int pw = 300, ph = H - MENUBAR_H - 20;
++        int px = W - pw - 12, py = MENUBAR_H + 8;
++        fill_round_rect_blend_i(px - 6, py - 6, pw + 12, ph + 12, 16, 0x000000, 160);
++        fill_round_rect_i(px, py, pw, ph, 12, desktop_theme ? 0xffffff : 0x1f2937);
++        vga_draw_text(px+16, py+12, "Notifications", C_TEXT(), 2);
++        /* widgets */
++        int ty = py + 52;
++        /* Clock widget */
++        fill_round_rect_i(px+12, ty, pw-24, 60, 10, desktop_theme ? 0xf1f5f9 : 0x334155);
++        rtc_time_t rt; rtc_read(&rt);
++        char tbuf[16]; int ti=0; int hh=rt.hour; tbuf[ti++]='0'+(hh/10); tbuf[ti++]='0'+(hh%10); tbuf[ti++]=':'; int mm=rt.minute; tbuf[ti++]='0'+(mm/10); tbuf[ti++]='0'+(mm%10); tbuf[ti]=0;
++        vga_draw_text(px+24, ty+8, tbuf, C_ACCENT(), 3);
++        vga_draw_text(px+24, ty+40, "Clock", C_MUTED(), 1);
++        ty += 72;
++        /* FPS widget */
++        fill_round_rect_i(px+12, ty, pw-24, 44, 10, desktop_theme ? 0xf1f5f9 : 0x334155);
++        char fbuf[24]; int fi=0; const char *fp="FPS: "; while(*fp) fbuf[fi++]=*fp++; 
++        char tmp[12]; int tti=0; uint64_t v=fps_current; if(v==0) tmp[tti++]='0'; while(v>0){tmp[tti++]='0'+(v%10);v/=10;} tmp[tti]=0; for(int a=0,b=tti-1;a<b;a++,b--){char z=tmp[a];tmp[a]=tmp[b];tmp[b]=z;} for(int k=0;tmp[k]&&fi<22;k++) fbuf[fi++]=tmp[k]; fbuf[fi]=0;
++        vga_draw_text(px+24, ty+12, fbuf, C_TEXT(), 1);
++        ty += 56;
++        /* RAM widget */
++        fill_round_rect_i(px+12, ty, pw-24, 44, 10, desktop_theme ? 0xf1f5f9 : 0x334155);
++        extern uint64_t pmm_total_frames(void); extern uint64_t pmm_used_frames(void); extern uint64_t pmm_frame_size(void);
++        uint64_t used = pmm_used_frames()*pmm_frame_size()/1024;
++        uint64_t total = pmm_total_frames()*pmm_frame_size()/1024;
++        char rbuf[32]; int ri=0; const char *rp="RAM: "; while(*rp) rbuf[ri++]=*rp++;
++        /* used */
++        char ntmp[12]; int nti=0; uint64_t nv=used; if(nv==0) ntmp[nti++]='0'; while(nv>0){ntmp[nti++]='0'+(nv%10);nv/=10;} ntmp[nti]=0; for(int a=0,b=nti-1;a<b;a++,b--){char z=ntmp[a];ntmp[a]=ntmp[b];ntmp[b]=z;} for(int k=0;ntmp[k]&&ri<28;k++) rbuf[ri++]=ntmp[k];
++        const char *mid=" / "; while(*mid && ri<30) rbuf[ri++]=*mid++;
++        nti=0; nv=total; if(nv==0) ntmp[nti++]='0'; while(nv>0){ntmp[nti++]='0'+(nv%10);nv/=10;} ntmp[nti]=0; for(int a=0,b=nti-1;a<b;a++,b--){char z=ntmp[a];ntmp[a]=ntmp[b];ntmp[b]=z;} for(int k=0;ntmp[k]&&ri<31;k++) rbuf[ri++]=ntmp[k];
++        const char *suf=" KiB"; while(*suf && ri<36) rbuf[ri++]=*suf++; rbuf[ri]=0;
++        vga_draw_text(px+24, ty+12, rbuf, C_TEXT(), 1);
++        ty += 56;
++        /* recent toast */
++        if (toast_dur > 0) {
++            fill_round_rect_i(px+12, ty, pw-24, 44, 10, desktop_theme ? 0xfef3c7 : 0x3b3000);
++            vga_draw_text(px+24, ty+12, toast_msg, desktop_theme ? 0x92400e : 0xfef3c7, 1);
++        }
++        vga_draw_text(px+16, ph+py-24, "Esc to close", C_MUTED(), 1);
++    }
++
+     draw_cursor();
+     vga_flush();
+ }
+ 
+ void desktop_handle_mouse(void) {
