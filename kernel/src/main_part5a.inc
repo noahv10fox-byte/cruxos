@@ -50,6 +50,8 @@ static void process_line(void) {
     else if (strncmp(line, "crux ", 5) == 0) cmd_crux(line + 5);
     else if (strcmp(line, "pacman") == 0) cmd_crux("");
     else if (strncmp(line, "pacman ", 7) == 0) cmd_crux(line + 7);
+    else if (strcmp(line, "store") == 0) cmd_crux("");
+    else if (strncmp(line, "store ", 6) == 0) cmd_crux(line + 6);
     else if (strcmp(line, "update") == 0) cmd_update("");
     else if (strcmp(line, "fw") == 0) cmd_fw("");
     else if (strncmp(line, "fw ", 3) == 0) cmd_fw(line + 3);
