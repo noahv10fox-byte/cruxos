@@ -1,0 +1,27 @@
+name: Apply showcase fix
+
+on:
+  push:
+    paths:
+      - showcase-fix.patch
+      - .github/workflows/apply-showcase-fix.yml
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch and push
+        run: |
+          git config user.name "Ciberespai Team"
+          git config user.email "noahv10fox@gmail.com"
+          git apply showcase-fix.patch
+          git add -A
+          git rm -q showcase-fix.patch .github/workflows/apply-showcase-fix.yml
+          git commit -m "fix Files clicks and make the file browser usable"
+          git push
