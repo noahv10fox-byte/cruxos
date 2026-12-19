@@ -1,123 +1,103 @@
+/* crypto.c - SHA-256, CRC32, RC4, AES-128 */
 #include "crypto.h"
-#include "vfs.h"
-#include <stdint.h>
-#include <stddef.h>
+#include "heap.h"
 
-static void *memcpy_c(void *d, const void *s, size_t n){ uint8_t *dd=(uint8_t*)d; const uint8_t*ss=(const uint8_t*)s; for(size_t i=0;i<n;i++) dd[i]=ss[i]; return d; }
-static void *memset_c(void *d, int c, size_t n){ uint8_t *dd=(uint8_t*)d; for(size_t i=0;i<n;i++) dd[i]=(uint8_t)c; return d; }
-static size_t strlen_c(const char *s){ size_t n=0; while(s[n]) n++; return n; }
+/* --- SHA-256 --- */
+static const uint32_t k256[64] = {
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+};
 
-static uint32_t rotr(uint32_t x, uint32_t n){ return (x>>n)|(x<<(32-n)); }
+static inline uint32_t rotr(uint32_t x, uint32_t n){ return (x>>n)|(x<<(32-n)); }
 
-void sha256(const uint8_t *data, size_t len, uint8_t out[32]){
-    static const uint32_t K[64]={
-        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
-        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
-        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
-        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
-        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
-        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
-        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
-        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
-    };
-    uint32_t h[8]={0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
-    /* pre-processing */
-    size_t bit_len = len * 8;
-    size_t new_len = len + 1;
-    while (new_len % 64 != 56) new_len++;
-    uint8_t *buf = 0;
-    /* use static buffer for small messages; for larger, process chunks */
-    /* We'll process in streaming blocks to avoid big alloc */
-    uint8_t block[64];
-    size_t off = 0;
-    /* process full blocks directly from data */
-    while (off + 64 <= len) {
-        memcpy_c(block, data + off, 64);
-        /* process block */
-        uint32_t w[64];
-        for(int i=0;i<16;i++) w[i]=((uint32_t)block[i*4]<<24)|((uint32_t)block[i*4+1]<<16)|((uint32_t)block[i*4+2]<<8)|block[i*4+3];
-        for(int i=16;i<64;i++){ uint32_t s0=rotr(w[i-15],7)^rotr(w[i-15],18)^(w[i-15]>>3); uint32_t s1=rotr(w[i-2],17)^rotr(w[i-2],19)^(w[i-2]>>10); w[i]=w[i-16]+s0+w[i-7]+s1; }
-        uint32_t a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],hh=h[7];
-        for(int i=0;i<64;i++){ uint32_t S1=rotr(e,6)^rotr(e,11)^rotr(e,25); uint32_t ch=(e&f)^(~e&g); uint32_t temp1=hh+S1+ch+K[i]+w[i]; uint32_t S0=rotr(a,2)^rotr(a,13)^rotr(a,22); uint32_t maj=(a&b)^(a&c)^(b&c); uint32_t temp2=S0+maj; hh=g; g=f; f=e; e=d+temp1; d=c; c=b; b=a; a=temp1+temp2; }
-        h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;h[5]+=f;h[6]+=g;h[7]+=hh;
-        off += 64;
+static void sha256_transform(uint32_t st[8], const uint8_t block[64]) {
+    uint32_t w[64];
+    for (int i=0;i<16;i++) w[i] = ((uint32_t)block[i*4]<<24)|((uint32_t)block[i*4+1]<<16)|((uint32_t)block[i*4+2]<<8)|block[i*4+3];
+    for (int i=16;i<64;i++) {
+        uint32_t s0 = rotr(w[i-15],7)^rotr(w[i-15],18)^(w[i-15]>>3);
+        uint32_t s1 = rotr(w[i-2],17)^rotr(w[i-2],19)^(w[i-2]>>10);
+        w[i] = w[i-16] + s0 + w[i-7] + s1;
     }
-    /* tail */
-    size_t rem = len - off;
-    uint8_t tail[128];
-    memset_c(tail,0,sizeof(tail));
-    if (rem>0) memcpy_c(tail, data+off, rem);
-    tail[rem]=0x80;
-    size_t tail_len = (rem + 1 + 8 <= 64) ? 64 : 128;
-    /* length in bits big-endian at end */
-    tail[tail_len-8]=(uint8_t)((bit_len>>56)&0xFF);
-    tail[tail_len-7]=(uint8_t)((bit_len>>48)&0xFF);
-    tail[tail_len-6]=(uint8_t)((bit_len>>40)&0xFF);
-    tail[tail_len-5]=(uint8_t)((bit_len>>32)&0xFF);
-    tail[tail_len-4]=(uint8_t)((bit_len>>24)&0xFF);
-    tail[tail_len-3]=(uint8_t)((bit_len>>16)&0xFF);
-    tail[tail_len-2]=(uint8_t)((bit_len>>8)&0xFF);
-    tail[tail_len-1]=(uint8_t)(bit_len&0xFF);
-    for(size_t bpos=0;bpos<tail_len;bpos+=64){
-        memcpy_c(block, tail+bpos, 64);
-        uint32_t w[64];
-        for(int i=0;i<16;i++) w[i]=((uint32_t)block[i*4]<<24)|((uint32_t)block[i*4+1]<<16)|((uint32_t)block[i*4+2]<<8)|block[i*4+3];
-        for(int i=16;i<64;i++){ uint32_t s0=rotr(w[i-15],7)^rotr(w[i-15],18)^(w[i-15]>>3); uint32_t s1=rotr(w[i-2],17)^rotr(w[i-2],19)^(w[i-2]>>10); w[i]=w[i-16]+s0+w[i-7]+s1; }
-        uint32_t a=h[0],bb=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],hh=h[7];
-        for(int i=0;i<64;i++){ uint32_t S1=rotr(e,6)^rotr(e,11)^rotr(e,25); uint32_t ch=(e&f)^(~e&g); uint32_t temp1=hh+S1+ch+K[i]+w[i]; uint32_t S0=rotr(a,2)^rotr(a,13)^rotr(a,22); uint32_t maj=(a&bb)^(a&c)^(bb&c); uint32_t temp2=S0+maj; hh=g; g=f; f=e; e=d+temp1; d=c; c=bb; bb=a; a=temp1+temp2; }
-        h[0]+=a;h[1]+=bb;h[2]+=c;h[3]+=d;h[4]+=e;h[5]+=f;h[6]+=g;h[7]+=hh;
+    uint32_t a=st[0],b=st[1],c=st[2],d=st[3],e=st[4],f=st[5],g=st[6],h=st[7];
+    for (int i=0;i<64;i++) {
+        uint32_t S1 = rotr(e,6)^rotr(e,11)^rotr(e,25);
+        uint32_t ch = (e&f)^(~e&g);
+        uint32_t t1 = h + S1 + ch + k256[i] + w[i];
+        uint32_t S0 = rotr(a,2)^rotr(a,13)^rotr(a,22);
+        uint32_t maj = (a&b)^(a&c)^(b&c);
+        uint32_t t2 = S0 + maj;
+        h=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
     }
-    for(int i=0;i<8;i++){ out[i*4]=(uint8_t)(h[i]>>24); out[i*4+1]=(uint8_t)(h[i]>>16); out[i*4+2]=(uint8_t)(h[i]>>8); out[i*4+3]=(uint8_t)(h[i]); }
-    (void)buf; (void)new_len;
+    st[0]+=a; st[1]+=b; st[2]+=c; st[3]+=d; st[4]+=e; st[5]+=f; st[6]+=g; st[7]+=h;
 }
 
-static void hex32(uint8_t *in, int n, char *out){
-    static const char *hx="0123456789abcdef";
-    for(int i=0;i<n;i++){ out[i*2]=hx[(in[i]>>4)&0xF]; out[i*2+1]=hx[in[i]&0xF]; }
-    out[n*2]=0;
+void sha256(const uint8_t *data, uint32_t len, uint8_t out[32]) {
+    uint32_t st[8] = {0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    uint64_t bits = (uint64_t)len * 8;
+    uint32_t i = 0;
+    while (len - i >= 64) { sha256_transform(st, data + i); i += 64; }
+    uint8_t block[64]; uint32_t rem = len - i;
+    for (uint32_t j=0;j<rem;j++) block[j]=data[i+j];
+    block[rem++] = 0x80;
+    if (rem > 56) { while (rem < 64) block[rem++]=0; sha256_transform(st, block); rem=0; }
+    while (rem < 56) block[rem++]=0;
+    for (int j=0;j<8;j++) block[56+j] = (uint8_t)(bits >> (56 - 8*j));
+    sha256_transform(st, block);
+    for (int j=0;j<8;j++) { out[j*4]=(uint8_t)(st[j]>>24); out[j*4+1]=(uint8_t)(st[j]>>16); out[j*4+2]=(uint8_t)(st[j]>>8); out[j*4+3]=(uint8_t)st[j]; }
 }
 
-void sha256_hex(const uint8_t *data, size_t len, char out[65]){
-    uint8_t d[32]; sha256(data,len,d); hex32(d,32,out);
+void sha256_hex(const uint8_t hash[32], char out[65]) {
+    static const char *hx = "0123456789abcdef";
+    for (int i=0;i<32;i++) { out[i*2]=hx[hash[i]>>4]; out[i*2+1]=hx[hash[i]&0xf]; }
+    out[64]=0;
 }
 
-uint32_t crc32(const uint8_t *data, size_t len){
-    uint32_t crc = 0xFFFFFFFFu;
-    for(size_t i=0;i<len;i++){
-        crc ^= data[i];
-        for(int j=0;j<8;j++) crc = (crc>>1) ^ (0xEDB88320u & (0u - (crc&1u)));
-    }
-    return ~crc;
+/* --- CRC32 --- */
+static uint32_t crc_table[256];
+static int crc_ready = 0;
+static void crc_init(void) {
+    if (crc_ready) return;
+    for (uint32_t i=0;i<256;i++) { uint32_t c=i; for(int j=0;j<8;j++) c = (c&1)?(0xedb88320^(c>>1)):(c>>1); crc_table[i]=c; }
+    crc_ready = 1;
 }
-void crc32_hex(const uint8_t *data, size_t len, char out[9]){
-    uint32_t v = crc32(data,len);
-    static const char *hx="0123456789abcdef";
-    for(int i=7;i>=0;i--){ out[7-i]=hx[(v>>(i*4))&0xF]; }
-    out[8]=0;
-}
-
-void rc4_crypt(const uint8_t *key, size_t key_len, uint8_t *data, size_t len){
-    if (key_len==0) return;
-    uint8_t S[256];
-    for(int i=0;i<256;i++) S[i]=(uint8_t)i;
-    int j=0;
-    for(int i=0;i<256;i++){ j=(j+S[i]+key[i%key_len])&0xFF; uint8_t t=S[i]; S[i]=S[j]; S[j]=t; }
-    int i=0; j=0;
-    for(size_t n=0;n<len;n++){ i=(i+1)&0xFF; j=(j+S[i])&0xFF; uint8_t t=S[i]; S[i]=S[j]; S[j]=t; uint8_t k=S[(S[i]+S[j])&0xFF]; data[n]^=k; }
+uint32_t crc32(const uint8_t *data, uint32_t len) {
+    crc_init(); uint32_t c = 0xffffffff;
+    for (uint32_t i=0;i<len;i++) c = crc_table[(c ^ data[i]) & 0xff] ^ (c>>8);
+    return c ^ 0xffffffff;
 }
 
-int crypto_encrypt_file(const char *path, const char *key){
-    struct vfs_node *n = vfs_resolve(path);
-    if (!n || n->type!=0) return -1;
-    if (n->size == 0) return 0;
-    rc4_crypt((const uint8_t*)key, strlen_c(key), (uint8_t*)n->data, n->size);
+/* --- RC4 --- */
+void rc4_crypt(const uint8_t *key, uint32_t keylen, uint8_t *data, uint32_t len) {
+    uint8_t s[256]; for (int i=0;i<256;i++) s[i]=(uint8_t)i;
+    uint8_t j=0; for (int i=0;i<256;i++) { j = j + s[i] + key[i % keylen]; uint8_t t=s[i]; s[i]=s[j]; s[j]=t; }
+    uint8_t i2=0; j=0; for (uint32_t n=0;n<len;n++) { i2++; j = j + s[i2]; uint8_t t=s[i2]; s[i2]=s[j]; s[j]=t; data[n] ^= s[(uint8_t)(s[i2]+s[j])]; }
+}
+
+static char rc4_hexval(char c){ if(c>='0'&&c<='9') return c-'0'; if(c>='a'&&c<='f') return c-'a'+10; if(c>='A'&&c<='F') return c-'A'+10; return -1; }
+uint32_t rc4_key_from_hex(const char *hex, uint8_t out[32]) {
+    uint32_t n=0; while(hex[0]&&hex[1]&&n<32){ char a=rc4_hexval(hex[0]); char b=rc4_hexval(hex[1]); if(a<0||b<0) break; out[n++]= (uint8_t)((a<<4)|b); hex+=2; }
+    return n;
+}
+
+int rc4_crypt_file(const char *path, const char *hexkey) {
+    uint8_t key[32]; uint32_t klen = rc4_key_from_hex(hexkey, key);
+    if (klen == 0) return -1;
+    uint32_t sz=0; int t=0; vfs_node_t *n = vfs_resolve(path,&t); if(!n||t!=VFS_FILE) return -2;
+    vfs_file_t *f=(vfs_file_t*)n->data; sz=f->size;
+    uint8_t *buf = (uint8_t*)kmalloc(sz?sz:1); if(!buf) return -3;
+    /* copy */ for(uint32_t i=0;i<sz;i++) buf[i]=((uint8_t*)f->data)[i];
+    rc4_crypt(key,klen,buf,sz);
+    /* write back */ vfs_remove(path); vfs_write_file(path, buf, sz);
     return 0;
 }
-int crypto_decrypt_file(const char *path, const char *key){
-    return crypto_encrypt_file(path,key); /* RC4 symmetric */
-}
 
-/* ---- AES-128 ECB (minimal, freestanding) ---- */
+/* --- AES-128 (ECB, single-block helpers) --- */
 static const uint8_t aes_sbox[256] = {
 0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,
 0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,
@@ -160,8 +140,6 @@ static void aes_key_expand(const uint8_t key[16], uint8_t rk[176]) {
             t1 = aes_sbox[t2];
             t2 = aes_sbox[t3];
             t3 = aes_sbox[tmp];
-        } else if (i % 16 == 12) {
-            t0 = aes_sbox[t0]; t1 = aes_sbox[t1]; t2 = aes_sbox[t2]; t3 = aes_sbox[t3];
         }
         rk[i]   = rk[i-16] ^ t0;
         rk[i+1] = rk[i-15] ^ t1;
