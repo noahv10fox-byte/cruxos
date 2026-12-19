@@ -29,7 +29,34 @@ jobs:
 
       - name: Smoke test (boot + perf + screenshots)
         run: |
-          python tools/qemu_test.py > /tmp/test.log 2>&1 || (echo "===TESTLOG==="; cat /tmp/test.log; exit 1)
+          python tools/qemu_test.py > /tmp/test.log 2>&1
+          rc=$?
+          if [ $rc -ne 0 ]; then
+            echo "===TESTLOG==="
+            cat /tmp/test.log
+          fi
+          # Upload test log to repo
+          python3 -c "
+import base64, json, os, urllib.request
+content = open('/tmp/test.log').read()
+encoded = base64.b64encode(content.encode()).decode()
+# Try to get existing file sha
+sha = None
+try:
+    req = urllib.request.Request('https://api.github.com/repos/noahv10fox-byte/cruxos/contents/debug_test_log.txt', headers={'Authorization': 'token ' + os.environ.get('GITHUB_TOKEN', '')})
+    resp = urllib.request.urlopen(req)
+    sha = json.loads(resp.read())['sha']
+except: pass
+data = {'message': 'debug test log', 'content': encoded, 'branch': 'main'}
+if sha: data['sha'] = sha
+req = urllib.request.Request('https://api.github.com/repos/noahv10fox-byte/cruxos/contents/debug_test_log.txt', data=json.dumps(data).encode(), headers={'Authorization': 'token ' + os.environ.get('GITHUB_TOKEN', ''), 'Content-Type': 'application/json'}, method='PUT')
+try:
+    urllib.request.urlopen(req)
+    print('uploaded test log')
+except Exception as e:
+    print('upload failed:', e)
+"
+          exit $rc
 
       - name: Upload perf results and screenshots
         if: always()
