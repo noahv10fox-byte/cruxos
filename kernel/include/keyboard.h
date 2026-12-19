@@ -11,6 +11,8 @@
 #define KEY_ENTER 0x0D
 #define KEY_F1 0x90
 #define KEY_F2 0x91
+#define KEY_F3 0x93
+#define KEY_F4 0x94
 #define KEY_ALT_TAB 0x92
 void keyboard_init(void);
 void keyboard_on_scancode(uint8_t sc);
