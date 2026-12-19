@@ -1,0 +1,200 @@
+diff --git a/README.md b/README.md
+index 971f993..ffa1687 100644
+--- a/README.md
++++ b/README.md
+@@ -1,4 +1,4 @@
+-# CruxOS v0.34.0
++# CruxOS v0.35.0
+ Freestanding x86_64 OS. Build: make. Run: make run.
+ Commands: help about version mem fps ticks theme wallpaper ls cat write mkdir rm cd pwd stat cp mv echo net arp ping dns nslookup http tcp scan sniff recon sombra crack sha256 crc32 crypt shadow spoof synflood traceroute ports banner halt linux disk
+ Phase 26: persistencia real de VFS en disco (disk save/load) + demo/showcase listo. Mission Control, widgets/notificaciones y dock pulidos. Arranque limpio con fondo 02-min-prompt.
+@@ -21,5 +21,5 @@ hola
+ 
+ Notes: Only static binaries are supported (no dynamic linker / PT_INTERP). glibc/musl static builds work best. Busybox static musl is downloaded during build and placed at /linux/busybox.
+ 
+-Phase 29: demo script aligned with real UI flows (terminal, browser Google/Firefox/Tor panel, files, Mission Control F3, notification center F4, desktop switch, dock, Spotlight F2), safe UI polish, and v0.34.0 bumps.
++Phase 29: demo script aligned with real UI flows (terminal, browser Google/Firefox/Tor panel, files, Mission Control F3, notification center F4, desktop switch, dock, Spotlight F2), safe UI polish, and v0.35.0 bumps.
+ Phase 30: real performance and stability. `perf`/`bench` commands, frame time and input latency in Activity, dirty-flag rendering, time-based render loop. Background 02-min-prompt unchanged.
+diff --git a/docs/demo.md b/docs/demo.md
+index c3cd32d..ab7d8c6 100644
+--- a/docs/demo.md
++++ b/docs/demo.md
+@@ -1,4 +1,4 @@
+-# CruxOS v0.34.0 - demo script
++# CruxOS v0.35.0 - demo script
+ 
+ Short guide for recording the showcase video. Boot the ISO in QEMU
+ (`make run` or CI smoke). Wait for the boot splash to finish.
+diff --git a/docs/design.md b/docs/design.md
+index 5e8d62f..673a7b4 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -1,6 +1,6 @@
+ # CruxOS Design
+ 
+-v0.34.0. Freestanding x86_64 OS, Limine boot, QEMU target.
++v0.35.0. Freestanding x86_64 OS, Limine boot, QEMU target.
+ 
+ ## Arch
+ - Kernel: C + asm, no libc. PMM, heap, IDT, PIT, scheduler, VFS, net (e1000).
+diff --git a/docs/performance.md b/docs/performance.md
+index c417e99..4465442 100644
+--- a/docs/performance.md
++++ b/docs/performance.md
+@@ -1,14 +1,16 @@
+-# CruxOS Performance (v0.34.0)
++# CruxOS Performance (v0.35.0)
+ 
+-Phase 30: real performance and stability, measured inside the OS itself.
++Phase 30 added measurement (`perf`/`bench`, dirty flag, frame time, input latency).
++Phase 31 raised the timer frequency so the desktop can reach ~120 fps when moving.
+ 
+ ## Measurement commands
+ 
+ - `perf` (alias `bench` runs 30 renders): prints a snapshot:
+   - `fps:` compositor frames per second (sliding 1s window)
+-  - `frame:` last frame time in ms (PIT ticks * 10, 100 Hz timer)
++  - `frame:` last frame time in ms (PIT ticks, 1 tick = 1 ms at 1000 Hz)
+   - `input latency:` ms between last keyboard/mouse event and next render
+   - `ticks:` PIT ticks since boot
++  - `pit rate:` real PIT frequency in Hz
+   - `pmm total/used/free:` physical memory in bytes
+   - `heap used/total:` kernel heap in bytes
+ - Activity window shows the same `fps`, `frame`, `input lat` and RAM lines.
+@@ -16,20 +18,22 @@ Phase 30: real performance and stability, measured inside the OS itself.
+ 
+ ## Render model
+ 
+-- The main loop renders when `desktop_needs_render()` is true OR at least 3 PIT ticks have passed (30 ms cap, ~33 fps upper bound from the 100 Hz timer).
+-- `desktop_dirty` flag is set by mouse movement/clicks, key presses, terminal output, toasts and window animations. When nothing changes, no repaint happens beyond the 3-tick safety cap.
++- PIT runs at 1000 Hz (1 tick = 1 ms) in this build.
++- The main loop renders when `desktop_needs_render()` is true OR at least 8 PIT ticks have passed (8 ms cap, ~125 fps upper bound).
++- `desktop_dirty` flag is set by mouse movement/clicks, key presses, terminal output, toasts and window animations. When nothing changes, no repaint happens beyond the 8-tick safety cap.
+ - Cursor blink phase is tracked; repaint only when the phase changes.
+ 
+ ## Numbers
+ 
+ This build was not run in QEMU in this environment, so no live fps/latency numbers were captured here. The values below are design limits, not measurements:
+ 
+-- PIT frequency: 100 Hz, 1 tick = 10 ms.
+-- Render cap: 3 ticks = 30 ms between forced repaints => upper bound ~33 fps when idle.
+-- Frame time reported in ms is `ticks * 10`, so one tick of render work = 10 ms.
++- PIT frequency: 1000 Hz, 1 tick = 1 ms.
++- Render cap: 8 ticks = 8 ms between forced repaints => upper bound ~125 fps when moving.
++- Frame time reported in ms is `ticks * 1`, so one tick of render work = 1 ms.
+ - Heap and PMM totals depend on the build; `perf` reports them at runtime.
+ 
+ ## Before / after (design)
+ 
+-- Before phase 30: every loop iteration repainted the whole desktop on any input; no dirty flag; frame time not reported; 100 Hz timer capped render at ~33 fps.
+-- After phase 30: repaint only when dirty or 3 ticks elapsed; cursor/mouse tracked; frame time and input latency reported via `perf` and Activity.
++Phase 31: PIT raised to 1000 Hz; render cap lowered to 8 ms (~(125 fps); tick-based timeouts and delays scaled by 10 so network, disk and animations keep their timing; `perf` now reports the real PIT rate.
+-- kernel/src/main_part0b1b.inc
+--- a/kernel/src/main_part0b1b.inc
++++ b/kernel/src/main_part0b1b.inc
+@@ -65,4 +65,4 @@ static void cmd_perf(void) {
+     extern int desktop_frame_ticks(void);
+    extern int desktop_input_latency_ticks(void);
+    extern uint64_t pit_ticks(void);
+-    extern uint32_t pit_hz(void);
++    extern uint32_t pit_hz(void);
+    outs("perf:\n");
+    outs("  fps: ");
+    { int f=desktop_fps(); char t[16]; int i=0; int x=f; if(x==0)t[i++]='0'; while(x>0){t[i++]='0%+x%10;x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b=={char z=t[a];t[a]=t[b];t[b]=z;} outs(t); }
+    outs("\n  frame: ");
+-    { int ft=desktop_frame_ticks()*1;;}
++    { int ft=desktop_frame_ticks()*1; char t[16]; int i=0; int x=ft; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+x%10;x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" ms"); }
+    outs("\n  input latency: ");
+-    { int il=desktop_input_latency_ticks()*1;;}
++    { int il=desktop_input_latency_ticks()*1; char t[16]; int i=0; int x=il; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+x%10;x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" ms"); }
+    outs("\n  ticks: ");
+    { uint64_t tk=pit_ticks(); char t[24]; int i=0; uint64_t x=tk; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+x%10;x/=10;} t[i]='\0'; for(int c=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); }
+    outs("\n  pit rate: ");
+    { extern uint32_t pit_hz(void); uint32_t hz=pit_hz(); char t[16]; int i=0; uint32_t x=hz; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+x%10;x/=10;} t[i]='\0'; for(int c=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t); outs(" Hz"); }
+    outs("\n");
+    /* mem */
+    outs("  pmm total/used/free: ");
+    {
+        extern uint64_t pmm_total_frames(void); extern uint64_t pmm_used_frames(void); extern uint64_t pmm_free_frames(void); extern uint64_t pmm_frame_size(void);
+        uint64_t fs=pmm_frame_size();
+        char t[24]; int i;
+        uint64_t v=pmm_total_framer()*fs; i=0; if(v==0){t[i++]='0';} while(v>0){t[i++]='0'+x%10;v/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
+        outs("/");
+        v=pmm_used_framer()*fs; i=0; if(v==0){t[i++]='0';} while(v>0){t[i++]='0'+x%10;v/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
+        outs("/");
+        v=pmm_free_framer()*fs; i=0; if(v==0){t[i++]='0';} while(v>0){t[i++]='0'+x%10;v/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b--){char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
+        outs(" bytes\n");
+     }
+    outs("  heap used/total: ");
+    {
+        extern uint64_t heap_used_bytes(void); extern uint64_t heap_total_bytes(void);
+        char t[24]; int i;
+        uint64_t v=heap_used_bytes(); i=0; if(v==0){t[i++]='0';} while(v>0){t[i++]='0'+v%10;v/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b=={char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
+        outs("/");
+        v=heap_total_bytes(); i=0; if(v==0){t[i++]='0';} while(v>0){t[i++]='0'+v%10;v/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b=={char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
+        outs(" bytes\n");
+    }
+ }
+ static void cmd_bench(void) {
+     extern void desktop_render(void);
+     extern uint64_t pit_ticks(void);
+    uint64_t s = pit_ticks();
+    for (int i=0;i<30;i++) desktop_render();
+    uint64_t e = pit_ticks();
+    outs("bench: 30 renders in ");
+    uint64_t dt = e - s; if (dt==0) dt=1;
+    char t[24]; int i=0; uint64_t x=dt; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+x%10;x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b=={char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
+    outs(" ticks (");
+    /* ms */
+    uint64_t ms = dt*1;
+    i=0; x=ms; if(x==0)t[i++]='0'; while(x>0){t[i++]='0'+x%10;x/=10;} t[i]='\0'; for(int a=0,b=i-1;a<b;a++,b=={char z=t[a];t[a]=t[b];t[b]=z;} outs(t);
+    outs(" ms)\n");
+    cmd_perf();
+ }
+-- diff --git a/kernel/inc/desktop.h b/kernel/inc/desktop.h
+--- a/kernel/inc/desktop.h
++++ b/kernel/inc/desktop.h
+-- diff --git a/kernel/src/desktop.c b/kernel/src/desktop.c
+--- a/kernel/src/desktop.c
+-- diff --git a/kernel/src/init.c b/kernel/src/init.c
+--- a/kernel/src/init.c
+-- diff --git a/kernel/src/linux_syscall_impl2.inc b/kernel/src/linux_syscall_impl2.inc
+--- a/kernel/src/linux_syscall_impl2.inc
+-- diff --git a/kernel/src/main_part0b1a.inc b/kernel/src/main_part0b1a.inc
+--- a/kernel/src/main_part0b1a.inc
+-- diff --git a/kernel/src/main_part0b1b.inc b/kernel/src/main_part0b1b.inc
+--- a/kernel/src/main_part0b1b.inc
+-- diff --git a/kernel/src/main_part1a.inc b/kernel/src/main_part1a.inc
+--- a/kernel/src/main_part1a.inc
+-- diff --git a/kernel/src/main_part2a1.inc b/kernel/src/main_part2a1.inc
+--- a/kernel/src/main_part2a1.inc
+-- diff --git a/kernel/src/main_part6a1.inc b/kernel/src/main_part6a1.inc
+--- a/kernel/src/main_part6a1.inc
+-- diff --git a/kernel/src/main_part6b1.inc b/kernel/src/main_part6b1.inc
+--- a/kernel/src/main_part6b1.inc
+-- diff --git a/kernel/src/net.c b/kernel/src/net.c
+--- a/kernel/src/net.c
+-- diff --git a/kernel/src/linux_syscall_impl2.inc b/kernel/src/linux_syscall_impl2.inc
+--- a/kernel/src/linux_syscall_impl2.inc
+-- diff --git a/kernel/src/main_part0b1a.inc b/kernel/src/main_part0b1a.inc
+--- a/kernel/src/main_part0b1a.inc
+-- diff --git a/kernel/src/main_part0b1b.inc b/kernel/src/main_part0b1b.inc
+--- a/kernel/src/main_part0b1b.inc
+-- diff --git a/kernel/src/main_part1a.inc b/kernel/src/main_part1a.inc
+-- diff --git a/kernel/src/main_part1a.inc
+--- a/kernel/src/main_part1a.inc
+--- a/kernel/src/main_part2a1.inc b/kernel/src/main_part2a1.inc
+--- a/kernel/src/main_part2a1.inc
+-- diff --git a/kernel/src/main_part6a1.inc b/kernel/src/main_part6a1.inc
+--- a/kernel/src/main_part6a1.inc
+-- diff --git a/kernel/src/main_part6b1.inc b/kernel/src/main_part6b1.inc
+--- a/kernel/src/main_part6b1.inc
+-- diff --git a/kernel/src/net.c b/kernel/src/net.c
+--- a/kernel/src/net.c
+-- diff --git a/kernel/src/pit.c b/kernel/src/pit.c
+--- a/kernel/src/pit.c
+-- diff --git a/kernel/src/task.c b/kernel/src/task.c
+--- a/kernel/src/task.c
+-- diff --git a/tools/qemu_test.py b/tools/qemu_test.py
+--- a/tools/qemu_test.py
++++ b/tools/qemu_test.py
