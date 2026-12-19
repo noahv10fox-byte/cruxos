@@ -15,4 +15,8 @@ void rc4_crypt(const uint8_t *key, size_t key_len, uint8_t *data, size_t len);
 int crypto_encrypt_file(const char *path, const char *key);
 int crypto_decrypt_file(const char *path, const char *key);
 
+void aes128_encrypt_block(const uint8_t in[16], uint8_t out[16], const uint8_t key[16]);
+void aes128_decrypt_block(const uint8_t in[16], uint8_t out[16], const uint8_t key[16]);
+int aes_self_test(void);
+
 #endif
