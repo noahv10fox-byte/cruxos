@@ -196,10 +196,9 @@ void scheduler_tick(void) {
     if (!current) return;
     current->ticks_used++;
     if (current->quantum > 0) current->quantum--;
-    need_resched = 1;
     if (current->quantum == 0) {
-        current->quantum = 10;
-        schedule_internal(1);
+        current->quantum = DEFAULT_QUANTUM;
+        need_resched = 1;
     }
 }
 
