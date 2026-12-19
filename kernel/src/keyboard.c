@@ -44,6 +44,8 @@ void keyboard_on_scancode(uint8_t sc) {
 
     if (sc == 0x3B) { if (!release) push((unsigned char)KEY_F1); return; }
     if (sc == 0x3C) { if (!release) push((unsigned char)KEY_F2); return; }
+    if (sc == 0x3D) { if (!release) push((unsigned char)KEY_F3); return; }
+    if (sc == 0x3E) { if (!release) push((unsigned char)KEY_F4); return; }
     if (!release) {
         if (sc == 0x0F && left_alt) { push((unsigned char)KEY_ALT_TAB); return; }
         static const char unshifted[128] = {
@@ -65,7 +67,6 @@ void keyboard_on_scancode(uint8_t sc) {
 }
 
 int keyboard_has_char(void) {
-    /* Fallback poll: drain controller output so mouse bytes do not block keyboard. */
     for (int i = 0; i < 32; i++) {
         uint8_t st = inb(0x64);
         if (!(st & 0x01)) break;
@@ -87,5 +88,4 @@ int keyboard_getc(void) {
 }
 
 void keyboard_init(void) {
-    /* IRQ1 will feed keyboard_on_scancode; nothing else needed */
 }
