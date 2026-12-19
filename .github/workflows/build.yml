@@ -40,13 +40,15 @@ jobs:
         if: always()
         run: |
           python3 - <<'PY'
-          import base64, json, os, urllib.request
+          import base64, json, os, urllib.request, sys
           token = os.environ.get('GITHUB_TOKEN','')
+          print('TOKEN length:', len(token))
           headers = {'Authorization': f'token {token}', 'Content-Type': 'application/json'}
           files = ['build/perf_results.txt', '/tmp/test.log']
+          any_fail = False
           for path in files:
               if not os.path.exists(path): 
-                  print('missing', path); continue
+                  print('missing', path); any_fail = True; continue
               content = open(path,'rb').read()
               encoded = base64.b64encode(content).decode()
               name = os.path.basename(path)
@@ -56,16 +58,20 @@ jobs:
                   req = urllib.request.Request(url, headers={'Authorization': f'token {token}'})
                   resp = urllib.request.urlopen(req)
                   sha = json.loads(resp.read())['sha']
+                  print('existing sha', sha)
               except Exception as e:
                   print('get sha failed', name, e)
               data = {'message': f'ci results {name}', 'content': encoded, 'branch': 'main'}
               if sha: data['sha'] = sha
               req = urllib.request.Request(url, data=json.dumps(data).encode(), headers=headers, method='PUT')
               try:
-                  urllib.request.urlopen(req)
-                  print('uploaded', name)
+                  resp = urllib.request.urlopen(req)
+                  print('uploaded', name, resp.status)
               except Exception as e:
                   print('upload failed', name, e)
+                  any_fail = True
+          if any_fail:
+              sys.exit(1)
           PY
 
       - name: Upload perf results and screenshots
