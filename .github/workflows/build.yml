@@ -33,37 +33,33 @@ jobs:
       - name: Smoke test (boot + perf + screenshots)
         run: python tools/qemu_test.py
 
-      - name: Upload perf results via API
-        if: always()
+      - name: Read perf results
+        id: read_results
         run: |
-          python3 - <<'PY'
-          import base64, json, os, urllib.request, sys
-          token = os.environ.get('GITHUB_TOKEN','')
-          print('TOKEN length:', len(token))
-          path = 'build/perf_results.txt'
-          if not os.path.exists(path):
-              print('perf_results.txt not found')
-              sys.exit(0)
-          content = open(path,'rb').read()
-          print('file size:', len(content))
-          encoded = base64.b64encode(content).decode()
-          url = 'https://api.github.com/repos/noahv10fox-byte/cruxos/contents/ci_perf_results.txt'
-          data = {'message': 'ci perf results', 'content': encoded, 'branch': 'main'}
-          req = urllib.request.Request(url, data=json.dumps(data).encode(), headers={
-              'Authorization': f'token {token}',
-              'Content-Type': 'application/json'
-          }, method='PUT')
-          try:
-              resp = urllib.request.urlopen(req)
-              print('upload success:', resp.status)
-              body = resp.read().decode()
-              print('response:', body[:300])
-          except urllib.error.HTTPError as e:
-              print('HTTP error:', e.code, e.reason)
-              print(e.read().decode()[:500])
-          except Exception as e:
-              print('error:', type(e).__name__, str(e))
-          PY
+          if [ -f build/perf_results.txt ]; then
+            echo "results<<EOF" >> $GITHUB_OUTPUT
+            cat build/perf_results.txt >> $GITHUB_OUTPUT
+            echo "EOF" >> $GITHUB_OUTPUT
+          else
+            echo "results=FILE_NOT_FOUND" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Upload results as issue comment
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const results = `${{ steps.read_results.outputs.results }}`;
+            console.log('RESULTS:\n' + results);
+            // Try to create a file using the API
+            const { data } = await github.rest.repos.createOrUpdateFileContents({
+              owner: 'noahv10fox-byte',
+              repo: 'cruxos',
+              path: 'ci_perf_results.txt',
+              message: 'ci perf results',
+              content: Buffer.from(results).toString('base64'),
+              branch: 'main'
+            });
+            console.log('File created:', data.content.path);
 
       - name: Upload perf results and screenshots
         if: always()
