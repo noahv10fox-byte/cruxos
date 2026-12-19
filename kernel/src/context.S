@@ -23,7 +23,6 @@ context_switch:
     mov 0x30(%rsi), %r14
     mov 0x38(%rsi), %r15
     mov 0x40(%rsi), %rax
-    or $0x200, %rax
     pushq %rax
     popfq
 
