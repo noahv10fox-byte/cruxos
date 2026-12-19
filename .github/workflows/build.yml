@@ -33,25 +33,34 @@ jobs:
       - name: Smoke test (boot + perf + screenshots)
         run: python tools/qemu_test.py
 
+      - name: Debug - print results file
+        run: |
+          echo "=== FILE EXISTS? ==="
+          ls -la build/perf_results.txt
+          echo "=== FILE SIZE ==="
+          wc -c build/perf_results.txt
+          echo "=== FILE CONTENT ==="
+          cat build/perf_results.txt
+          echo "=== END ==="
+
       - name: Upload perf results
-        continue-on-error: true
         uses: actions/github-script@v7
         with:
           script: |
             const fs = require('fs');
             let content = 'FILE_NOT_FOUND';
             try { content = fs.readFileSync('build/perf_results.txt', 'utf8'); } catch(e) { content = 'ERROR: ' + e.message; }
-            console.log('FILE CONTENT:\n' + content);
-            try {
-              await github.rest.repos.createOrUpdateFileContents({
-                owner: 'noahv10fox-byte',
-                repo: 'cruxos',
-                path: 'ci_perf_results.txt',
-                message: 'ci perf results',
-                content: Buffer.from(content).toString('base64'),
-                branch: 'main'
-              });
-            } catch(e) { console.log('UPLOAD ERROR:', e.message); }
+            console.log('CONTENT LENGTH:', content.length);
+            console.log('FIRST 200 CHARS:', content.substring(0, 200));
+            await github.rest.repos.createOrUpdateFileContents({
+              owner: 'noahv10fox-byte',
+              repo: 'cruxos',
+              path: 'ci_perf_results.txt',
+              message: 'ci perf results',
+              content: Buffer.from(content).toString('base64'),
+              branch: 'main'
+            });
+            console.log('UPLOAD DONE');
 
       - name: Upload perf results and screenshots
         if: always()
