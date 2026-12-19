@@ -90,6 +90,6 @@ void kmain(void) {
     desktop_boot_splash(5, 6);
     { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     desktop_boot_splash(6, 6);
-    { uint64_t t=pit_tinks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
+    { uint64_t t=pit_ticks(); { int g=0; while (pit_ticks()-t < 18 && g < 2000000) { g++; __asm__ volatile("nop"); } } }
     desktop_set_active(1);
     prompt();
