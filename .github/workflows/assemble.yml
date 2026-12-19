@@ -3,6 +3,7 @@ on:
   push:
     paths:
       - '.parts/desktop.*'
+      - '.parts/gz.*'
       - '.github/workflows/assemble.yml'
   workflow_dispatch:
 jobs:
@@ -16,8 +17,16 @@ jobs:
           ref: main
       - name: Assemble desktop.c
         run: |
-          cat .parts/desktop.0* > kernel/src/desktop.c
-          rm -f .parts/desktop.*
+          if ls .parts/gz.* 1> /dev/null 2>&1; then
+            cat .parts/gz.* | base64 -d | gunzip > kernel/src/desktop.c
+            rm -f .parts/gz.*
+          elif ls .parts/desktop.0* 1> /dev/null 2>&1; then
+            cat .parts/desktop.0* > kernel/src/desktop.c
+            rm -f .parts/desktop.*
+          else
+            echo "no chunks found"
+            exit 0
+          fi
       - name: Commit assembled desktop.c
         run: |
           git config user.name 'Ciberespai Team'
